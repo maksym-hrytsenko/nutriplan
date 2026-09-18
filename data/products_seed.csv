@@ -1,0 +1,21 @@
+name_cz,brand,measure_domain,package_size,avg_unit_weight_g,price_czk,calories_per_100,protein_per_100,fat_per_100,carbs_per_100,category
+Vejce M,Tesco,count,10,55,69,143,13,10,1,vejce
+Kuřecí prsní řízky,Vodňany,weight,500,,109,110,23,2,0,maso
+Kuřecí stehna bez kůže,Vodňany,weight,1000,,159,120,20,4,0,maso
+Mléko polotučné,Tesco,weight,1000,,24,47,3.4,1.5,4.8,mlecne
+Máslo,Tesco,weight,250,,45,741,0.7,82,0.6,mlecne
+Eidam 30%,Tesco,weight,300,,59,290,26,20,0,mlecne
+Bílý jogurt,Tesco,weight,400,,20,61,3.8,3.2,4.5,mlecne
+Chléb konzumní kmínový,Penam,weight,900,,39,230,7.5,1.5,45,pecivo
+Rýže dlouhozrnná,Tesco,weight,1000,,35,349,7.1,0.7,78,obiloviny
+Těstoviny vřetena,Tesco,weight,500,,25,353,12,1.5,71,obiloviny
+Brambory,Tesco,weight,2500,,49,77,2,0.1,17,zelenina
+Cibule žlutá,Tesco,weight,1000,,25,40,1.1,0.1,9.3,zelenina
+Mrkev,Tesco,weight,1000,,22,41,0.9,0.2,9.6,zelenina
+Rajčata,Tesco,weight,500,,35,18,0.9,0.2,3.9,zelenina
+Paprika červená,Tesco,weight,500,,45,31,1,0.3,6,zelenina
+Česnek,Tesco,count,3,5,15,149,6.4,0.5,33,zelenina
+Olivový olej extra panenský,Tesco,weight,500,,109,884,0,100,0,tuky
+Sůl jedlá,Tesco,weight,1000,,15,0,0,0,0,koreni
+Černý pepř mletý,Kotányi,weight,50,,45,251,10,3.3,64,koreni
+Cukr krystal,Tesco,weight,1000,,25,400,0,0,100,ostatni
