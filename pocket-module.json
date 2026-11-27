@@ -1,0 +1,17 @@
+{
+  "id": "nutriplan",
+  "contract": 1,
+  "product": "NutriPlan",
+  "entry": "NutriPlanModule",
+  "permissions": ["notifications", "camera"],
+  "documentTypes": [
+    {
+      "identifier": "com.mgricenko.nutriplan.backup",
+      "name": "NutriPlan backup",
+      "extensions": ["nutriplan"]
+    }
+  ],
+  "icon": {
+    "image": "Sources/NutriPlan/Resources/Media.xcassets/NutriPlanIcon.imageset/NutriPlanIcon.png"
+  }
+}

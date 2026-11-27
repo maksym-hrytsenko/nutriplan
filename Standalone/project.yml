@@ -1,0 +1,76 @@
+# Standalone NutriPlan app around the same product the Pocket hub embeds. Generate with
+# `make app` / `make device` from the repository root (xcodegen).
+name: NutriPlanStandalone
+options:
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  developmentLanguage: uk
+
+packages:
+  nutriplan:
+    path: ..
+  pocket-kit:
+    path: ../../pocket-kit
+
+targets:
+  NutriPlanApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes:
+          - Info.plist
+    configFiles:
+      Debug: Config/App.xcconfig
+      Release: Config/App.xcconfig
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: NO
+        LOCALIZATION_PREFERS_STRING_CATALOGS: NO
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: "NutriPlan"
+        CFBundleDevelopmentRegion: uk
+        CFBundleLocalizations: [uk, ru, en]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: ""
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+        NSCameraUsageDescription: "NutriPlan фотографує рецепти, щоб розпізнати інгредієнти й кроки."
+        LSSupportsOpeningDocumentsInPlace: false
+        # nutriplan://nutriplan/<route> opens a screen, the same routes as pockethub://nutriplan/<route>.
+        CFBundleURLTypes:
+          - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER).link
+            CFBundleURLSchemes: [nutriplan]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: "NutriPlan backup"
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.mgricenko.nutriplan.backup]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.mgricenko.nutriplan.backup
+            UTTypeDescription: "NutriPlan backup"
+            UTTypeConformsTo: [public.data, public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [nutriplan]
+    dependencies:
+      - package: nutriplan
+        product: NutriPlan
+      - package: pocket-kit
+        product: PocketKit
+
+schemes:
+  NutriPlanApp:
+    build:
+      targets:
+        NutriPlanApp: all
+    run:
+      config: Debug
