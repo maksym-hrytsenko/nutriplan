@@ -1,51 +1,38 @@
-# NutriPlan
+<p align="center"><img src="branding/logo.png" width="560" alt="NutriPlan"></p>
 
-Реалізація описана в [docs/SPEC.md](docs/SPEC.md), контекст для розробки — у [CLAUDE.md](CLAUDE.md).
+iPhone-застосунок для планування домашнього харчування й покупок у Tesco (Чехія): каталог товарів, які ви справді купуєте, рецепти, прив'язані до товарів, тижневий план страв, консолідований список покупок, округлений до цілих пачок, з ціною й відмітками «куплено», і оцінка раціону за власною системою (Q/S/R/F).
 
-> Простий покроковий гайд "що вписати і в якому порядку запускати" — [SETUP.md](SETUP.md).
-> Нижче — те саме, коротше, для тих, хто вже знайомий з проєктом.
+Працює окремим застосунком і модулем хабу [Pocket](https://github.com/maksym-hrytsenko/pocket). Раніше був Telegram-ботом (тег `bot-v1`).
 
-## Встановлення
+## Можливості
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
-```
+- **Тиждень**: страви й кількість приготувань, живий список покупок, підтвердження → замовлення з відмітками.
+- **Рецепти**: з фото чи скріншота (Claude або розпізнавання на пристрої) чи вручну; прив'язка інгредієнтів до товарів; мітки, фільтри, пошук.
+- **Товари**: каталог Tesco з пачками, цінами й КБЖВ; імпорт/експорт CSV; «Відкрити в Tesco».
+- **Історія**: минулі замовлення зі знімком цін, «Повторити покупку» за поточними цінами.
+- **Аналіз**: оцінка сукупного раціону обраних замовлень (Claude API або через застосунок Claude).
+- Мови uk/ru/en, системна тема, локальні дані, щоденні резервні копії, нагадування спланувати тиждень.
 
-Заповнити `.env`:
-- `BOT_TOKEN` — токен від @BotFather
-- `OWNER_TELEGRAM_ID` — ваш Telegram user id (бот відповідає лише йому)
-- `ANTHROPIC_API_KEY` — ключ для розпізнавання рецептів з фото і оцінки раціону
+Детально: [функції й відповідність боту](docs/FEATURES.md) · [архітектура](docs/ARCHITECTURE.md) · [схема даних](docs/DATA_MODEL.md) · [roadmap](docs/ROADMAP.md) · [відкриті питання](docs/OPEN_QUESTIONS.md) · [специфікація бота](docs/BOT_SPEC.md) · [правила розробки](CLAUDE.md).
 
-## Каталог товарів
+## Збирання
 
-У v1 каталог наповнюється напряму в БД (не через бота, докладніше — [docs/SPEC.md](docs/SPEC.md) §2).
-`data/products.csv` — порожній шаблон для вашого реального каталогу (формат колонок описано в
-[SETUP.md](SETUP.md)); `data/products_seed.csv` — заповнений приклад на 20 позицій, для тестів.
+Потрібні Xcode 26, [XcodeGen](https://github.com/yonaskolb/XcodeGen) і `pocket-kit` поруч із репозиторієм (`../pocket-kit`).
 
 ```bash
-python -m scripts.import_products data/products.csv
+make test                               # тести на симуляторі
+make app ARGS="-nutriplanSeedDemo YES"  # окремий застосунок у симуляторі з демо-даними
+make device                             # окремий застосунок на iPhone
+make strings                            # тексти з tools/strings.py
+make icon                               # іконка й лого з branding/*.svg
 ```
 
-Скрипт лише додає рядки — повторний запуск того самого файлу задублює товари.
+У хабі: запис `nutriplan` в `apps.json` Pocket, далі `make local` (робоча копія) або `make weekly` (GitHub).
 
-Опційно — кілька тестових рецептів (без фото/LLM), щоб одразу перевірити флоу "Нове замовлення":
+Налагоджувальні аргументи (DEBUG): `-nutriplanSeedDemo YES`, `-nutriplanLanguage uk|ru|en`, `-nutriplanRoute order/2` (маршрути — в [ARCHITECTURE.md](docs/ARCHITECTURE.md)).
 
-```bash
-python -m scripts.seed_sample_recipes
-```
+## Перші кроки
 
-## Запуск бота
-
-```bash
-python -m src.main
-```
-
-## Тести
-
-```bash
-pip install -r requirements-dev.txt
-pytest
-```
+1. «Товари» → «+»: додайте товари вручну, імпортуйте CSV (формат — `examples/products_template.csv`, приклад — `examples/products_seed.csv`) або «Налаштування → Завантажити приклад».
+2. «Рецепти» → «+»: фото рецепта або вручну.
+3. За бажанням — ключ Claude API в «Налаштування → ШІ» (зберігається в Keychain). Без нього все працює, крім розпізнавання й оцінки через Claude.
