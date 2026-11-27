@@ -1,6 +1,12 @@
-.venv/
+.build/
+.swiftpm/
+Standalone/NutriPlanStandalone.xcodeproj/
+Standalone/Config/Local.xcconfig
+xcuserdata/
 __pycache__/
-*.pyc
+.DS_Store
+# Leftovers of the Telegram bot (tag bot-v1): secrets, local databases, virtualenv.
 .env
 *.db
+.venv/
 .pytest_cache/

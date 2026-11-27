@@ -1,0 +1,141 @@
+import Foundation
+import Testing
+import NutriPlanCore
+@testable import NutriPlanStorage
+
+struct NutriStoreTests {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("nutriplan-tests-\(UUID().uuidString)", isDirectory: true)
+
+    private func makeStore() throws -> NutriStore { try NutriStore(directory: directory) }
+
+    @Test func savesAndLoadsEverything() throws {
+        let store = try makeStore()
+        let eggs = try store.save(Product(nameCZ: "Vejce M", brand: "Tesco", measureDomain: .count, packageSize: 10, avgUnitWeightG: 55, priceCZK: 69))
+        let recipeID = try store.save(Recipe(title: "Омлет", instructions: "Збити", tags: "сніданок", ingredients: [
+            RecipeIngredient(productID: eggs, nameRaw: "яйця", quantity: 3, unitNote: "шт"),
+            RecipeIngredient(productID: nil, nameRaw: "шафран", quantity: 1, unitNote: "щіпка"),
+        ]))
+        var library = try store.load()
+        #expect(library.products.count == 1)
+        let recipe = try #require(library.recipe(recipeID))
+        #expect(recipe.ingredients.map(\.nameRaw) == ["яйця", "шафран"])
+        #expect(recipe.ingredients[0].productID == eggs)
+        #expect(recipe.ingredients[1].productID == nil)
+        #expect(recipe.tags == "сніданок")
+
+        // Editing replaces the ingredients.
+        var edited = recipe
+        edited.ingredients.removeLast()
+        try store.save(edited)
+        library = try store.load()
+        #expect(library.recipe(recipeID)?.ingredients.count == 1)
+    }
+
+    @Test func orderKeepsThePriceSnapshot() throws {
+        let store = try makeStore()
+        let id = try store.save(Product(nameCZ: "Máslo", packageSize: 250, priceCZK: 45))
+        let recipeID = try store.save(Recipe(title: "Тост", ingredients: [RecipeIngredient(productID: id, nameRaw: "масло", quantity: 20)]))
+        var library = try store.load()
+        let dishes = [PlannedDish(recipeID: recipeID, times: 3)]
+        let items = ShoppingCalculator.consolidate(dishes: dishes, recipes: library.recipesByID, products: library.productsByID)
+        let orderID = try store.createOrder(dishes: dishes, items: items)
+
+        var product = try #require(library.product(id))
+        product.priceCZK = 60
+        try store.save(product)
+        library = try store.load()
+        let order = try #require(library.orders.first { $0.id == orderID })
+        #expect(order.items.first?.unitPriceSnapshot == 45)
+        #expect(order.items.first?.lineTotalSnapshot == 45)
+        #expect(order.dishes == dishes)
+
+        let itemID = try #require(order.items.first?.id)
+        try store.setChecked(itemID: itemID, true)
+        #expect(try store.load().orders.first?.items.first?.checked == true)
+        try store.setAllChecked(orderID: orderID, false)
+        #expect(try store.load().orders.first?.checkedCount == 0)
+    }
+
+    @Test func aRecipeAppearsOnceInAnOrder() throws {
+        let store = try makeStore()
+        let recipeID = try store.save(Recipe(title: "Суп"))
+        #expect(throws: (any Error).self) {
+            try store.createOrder(dishes: [PlannedDish(recipeID: recipeID, times: 1), PlannedDish(recipeID: recipeID, times: 2)], items: [])
+        }
+        #expect(try store.load().orders.isEmpty)
+    }
+
+    @Test func usedItemsAreArchivedNotDeleted() throws {
+        let store = try makeStore()
+        let used = try store.save(Product(nameCZ: "Rýže", packageSize: 1000))
+        let unused = try store.save(Product(nameCZ: "Cukr", packageSize: 1000))
+        let recipeID = try store.save(Recipe(title: "Рис", ingredients: [RecipeIngredient(productID: used, nameRaw: "рис", quantity: 100)]))
+        let lonely = try store.save(Recipe(title: "Чай"))
+        try store.createOrder(dishes: [PlannedDish(recipeID: recipeID, times: 1)], items: [])
+
+        #expect(try store.remove(productID: used) == .archived)
+        #expect(try store.remove(productID: unused) == .deleted)
+        #expect(try store.remove(recipeID: recipeID) == .archived)
+        #expect(try store.remove(recipeID: lonely) == .deleted)
+        let library = try store.load()
+        #expect(library.products.map(\.archived) == [true])
+        #expect(library.recipes.map(\.archived) == [true])
+    }
+
+    @Test func importUpdatesByNameAndBrand() throws {
+        let store = try makeStore()
+        try store.save(Product(nameCZ: "Vejce M", brand: "Tesco", measureDomain: .count, packageSize: 10, priceCZK: 60, aliases: "яйця"))
+        let summary = try store.importProducts([
+            Product(nameCZ: "vejce m", brand: "TESCO", measureDomain: .count, packageSize: 10, priceCZK: 69),
+            Product(nameCZ: "Mrkev", packageSize: 1000),
+        ])
+        #expect(summary == NutriStore.ImportSummary(added: 1, updated: 1))
+        let library = try store.load()
+        #expect(library.products.count == 2)
+        let eggs = try #require(library.products.first { $0.nameCZ.lowercased() == "vejce m" })
+        #expect(eggs.priceCZK == 69)
+        #expect(eggs.aliases == "яйця")
+    }
+
+    @Test func replaceAllRestoresABackupWithIDs() throws {
+        let store = try makeStore()
+        try store.addSampleData()
+        let recipeID = try #require(try store.load().recipes.first?.id)
+        try store.createOrder(dishes: [PlannedDish(recipeID: recipeID, times: 2)], items: [])
+        try store.save(Analysis(orderIDs: [1], inputText: "in", resultText: "out", source: .manual))
+        let original = try store.load()
+
+        let other = try NutriStore(directory: directory.appendingPathComponent("other"))
+        try other.replaceAll(with: try Backup.decode(Backup(library: original).encoded()).library)
+        let restored = try other.load()
+        #expect(restored.products.map(\.id) == original.products.map(\.id))
+        // Ingredient rows get new ids; their content and order must survive.
+        let content = { (library: Library) in library.recipes.map { $0.ingredients.map { "\($0.recipeID)|\($0.nameRaw)|\($0.productID ?? 0)|\($0.quantity)" } } }
+        #expect(content(restored) == content(original))
+        #expect(restored.orders.map(\.dishes) == original.orders.map(\.dishes))
+        #expect(restored.analyses.map(\.resultText) == ["out"])
+
+        // New rows continue after the restored ids.
+        let newID = try other.save(Product(nameCZ: "Nový", packageSize: 1))
+        #expect(newID > original.products.map(\.id).max() ?? 0)
+    }
+
+    @Test func sampleDataIsIdempotent() throws {
+        let store = try makeStore()
+        try store.addSampleData()
+        try store.addSampleData()
+        let library = try store.load()
+        #expect(library.products.count == 20)
+        #expect(library.recipes.count == 3)
+    }
+
+    @Test func dailyBackupsArePruned() throws {
+        let manager = BackupManager(storageDirectory: directory)
+        let library = Library(products: [Product(id: 1, nameCZ: "A", packageSize: 1)])
+        for day in 0..<16 {
+            try manager.writeDaily(library, date: Date(timeIntervalSince1970: Double(day) * 86_400))
+        }
+        #expect(manager.list().count == BackupManager.keep)
+        #expect(try manager.writeDaily(library, date: Date(timeIntervalSince1970: 15 * 86_400)) == nil)
+    }
+}
