@@ -12,7 +12,20 @@ struct PlanView: View {
     var body: some View {
         let recipes = model.library.recipesByID
         let items = model.draftItems
+        let today = model.diary.todaySuggestions()
         List {
+            // What is already eaten today, for choosing tonight's dish.
+            if !today.isEmpty {
+                Section {
+                    ForEach(today) { tip in
+                        Label(tip.text, systemImage: "fork.knife").font(.caption)
+                    }
+                    Button(L("nutriplan.plan.openDiary")) { model.open(route: "diary") }.font(.caption)
+                } header: {
+                    Text(L("nutriplan.plan.today"))
+                }
+            }
+
             if let order = model.currentShopping {
                 Section(L("nutriplan.plan.currentList")) {
                     NavigationLink(value: Route.order(order.id)) {

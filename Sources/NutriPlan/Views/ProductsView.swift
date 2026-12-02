@@ -158,6 +158,13 @@ struct ProductDetailView: View {
                     nutrient(L("nutriplan.nutrient.protein"), product.proteinPer100, unit: L("nutriplan.unit.g"))
                     nutrient(L("nutriplan.nutrient.fat"), product.fatPer100, unit: L("nutriplan.unit.g"))
                     nutrient(L("nutriplan.nutrient.carbs"), product.carbsPer100, unit: L("nutriplan.unit.g"))
+                    if product.fiberPer100 != nil || product.sugarsPer100 != nil || product.saturatedFatPer100 != nil || product.saltPer100 != nil {
+                        nutrient(L("nutriplan.nutrient.saturated_fat"), product.saturatedFatPer100, unit: L("nutriplan.unit.g"))
+                        nutrient(L("nutriplan.nutrient.sugars"), product.sugarsPer100, unit: L("nutriplan.unit.g"))
+                        nutrient(L("nutriplan.nutrient.fiber"), product.fiberPer100, unit: L("nutriplan.unit.g"))
+                        nutrient(L("nutriplan.nutrient.salt"), product.saltPer100, unit: L("nutriplan.unit.g"))
+                    }
+                    if let barcode = product.barcode { InfoRow(title: L("nutriplan.product.barcode"), value: barcode) }
                 }
                 if let aliases = product.aliases {
                     Section(L("nutriplan.product.aliases")) { Text(aliases).font(.subheadline) }
@@ -234,6 +241,11 @@ struct ProductEditorView: View {
     @State private var protein: String
     @State private var fat: String
     @State private var carbs: String
+    @State private var saturatedFat: String
+    @State private var sugars: String
+    @State private var fiber: String
+    @State private var salt: String
+    @State private var barcode: String
     @State private var category: String
     @State private var aliases: String
     @State private var tescoURL: String
@@ -251,6 +263,11 @@ struct ProductEditorView: View {
         _protein = State(initialValue: Format.editable(product.proteinPer100))
         _fat = State(initialValue: Format.editable(product.fatPer100))
         _carbs = State(initialValue: Format.editable(product.carbsPer100))
+        _saturatedFat = State(initialValue: Format.editable(product.saturatedFatPer100))
+        _sugars = State(initialValue: Format.editable(product.sugarsPer100))
+        _fiber = State(initialValue: Format.editable(product.fiberPer100))
+        _salt = State(initialValue: Format.editable(product.saltPer100))
+        _barcode = State(initialValue: product.barcode ?? "")
         _category = State(initialValue: product.category ?? "")
         _aliases = State(initialValue: product.aliases ?? "")
         _tescoURL = State(initialValue: product.tescoURL ?? "")
@@ -283,6 +300,18 @@ struct ProductEditorView: View {
                     numberField(L("nutriplan.nutrient.protein"), $protein, unit: L("nutriplan.unit.g"))
                     numberField(L("nutriplan.nutrient.fat"), $fat, unit: L("nutriplan.unit.g"))
                     numberField(L("nutriplan.nutrient.carbs"), $carbs, unit: L("nutriplan.unit.g"))
+                }
+                Section {
+                    numberField(L("nutriplan.nutrient.saturated_fat"), $saturatedFat, unit: L("nutriplan.unit.g"))
+                    numberField(L("nutriplan.nutrient.sugars"), $sugars, unit: L("nutriplan.unit.g"))
+                    numberField(L("nutriplan.nutrient.fiber"), $fiber, unit: L("nutriplan.unit.g"))
+                    numberField(L("nutriplan.nutrient.salt"), $salt, unit: L("nutriplan.unit.g"))
+                    TextField(L("nutriplan.product.barcode"), text: $barcode)
+                        .keyboardType(.numberPad)
+                } header: {
+                    Text(L("nutriplan.product.diaryData"))
+                } footer: {
+                    Text(L("nutriplan.product.diaryDataFooter"))
                 }
                 Section {
                     TextField(L("nutriplan.product.category"), text: $category)
@@ -344,6 +373,11 @@ struct ProductEditorView: View {
         product.proteinPer100 = Format.parseDecimal(protein)
         product.fatPer100 = Format.parseDecimal(fat)
         product.carbsPer100 = Format.parseDecimal(carbs)
+        product.saturatedFatPer100 = Format.parseDecimal(saturatedFat)
+        product.sugarsPer100 = Format.parseDecimal(sugars)
+        product.fiberPer100 = Format.parseDecimal(fiber)
+        product.saltPer100 = Format.parseDecimal(salt)
+        product.barcode = barcode.filter(\.isNumber).nilIfEmpty
         product.category = category.trimmingCharacters(in: .whitespaces).nilIfEmpty
         product.aliases = aliases.trimmingCharacters(in: .whitespaces).nilIfEmpty
         product.tescoURL = tescoURL.trimmingCharacters(in: .whitespaces).nilIfEmpty

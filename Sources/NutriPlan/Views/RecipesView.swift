@@ -167,6 +167,25 @@ struct RecipeDetailView: View {
                         IngredientRow(ingredient: ingredient, product: model.library.product(ingredient.productID))
                     }
                 }
+                Section {
+                    let products = model.library.productsByID
+                    InfoRow(title: L("nutriplan.recipe.servingsTitle"), value: Format.number(recipe.servings, maxFractionDigits: 1))
+                    InfoRow(title: L("nutriplan.recipe.portionKcal"),
+                            value: DiaryRules.portionKcal(recipe, products: products).map { MetricText.value(.kcal, $0) } ?? "—")
+                    InfoRow(title: L("nutriplan.recipe.portionCost"),
+                            value: DiaryRules.portionCost(recipe, products: products).map { Format.approxPrice($0) } ?? "—")
+                    if !recipe.archived {
+                        Button(L("nutriplan.recipe.logPortion"), systemImage: "fork.knife") {
+                            let complete = model.diary.logRecipe(recipe, portions: 1, meal: Meal.suggested(for: Date()))
+                            model.toast = complete ? L("nutriplan.diary.saved") : L("nutriplan.diary.recipeNoData")
+                        }
+                        .font(.subheadline)
+                    }
+                } header: {
+                    Text(L("nutriplan.recipe.portion"))
+                } footer: {
+                    Text(L("nutriplan.recipe.portionFooter"))
+                }
                 Section(L("nutriplan.recipe.instructions")) {
                     Text(recipe.instructions.isEmpty ? L("nutriplan.recipe.noInstructions") : recipe.instructions)
                         .font(.subheadline)

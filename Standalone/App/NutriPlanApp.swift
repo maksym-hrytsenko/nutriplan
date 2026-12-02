@@ -40,6 +40,7 @@ enum StandaloneHost {
         if let path = UserDefaults.standard.string(forKey: "nutriplanOpenFile") {
             context.deliverOpenFile(URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(path))
         }
+        DebugLaunch.afterLaunch(context: context)
         #endif
         return context
     }()

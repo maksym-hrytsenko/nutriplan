@@ -5,7 +5,7 @@ import NutriPlanCore
 import NutriPlanStorage
 
 enum AppTab: String, Hashable, CaseIterable {
-    case plan, recipes, products, history, analysis
+    case diary, plan, recipes, products, history
 }
 
 /// Screens pushed inside a tab. Routes from notifications and links map onto these.
@@ -15,6 +15,12 @@ enum Route: Hashable {
     case order(Int64)
     case analysis(Int64)
     case newAnalysis(UUID)
+    /// Rating of past orders (Q/S/R/F), reached from the Food tab.
+    case orderAnalyses
+    case diaryEntry(Int64)
+    case dayDetails
+    case trends
+    case nutritionSettings
 }
 
 /// Keys in `context.defaults` (the hub renders the manifest ones in its settings screen).
@@ -72,8 +78,10 @@ final class AppModel {
     @ObservationIgnored let backups: BackupManager
     private(set) var library = Library()
     private(set) var storageError: String?
+    /// The food diary (Food tab).
+    let diary = DiaryModel()
 
-    var tab: AppTab = .plan
+    var tab: AppTab = .diary
     var paths: [AppTab: [Route]] = [:]
     var showSettings = false
     var toast: String?
@@ -108,6 +116,7 @@ final class AppModel {
         hideChecked = context.defaults.bool(forKey: SettingKey.hideChecked)
         applyLanguage()
         reload()
+        diary.attach(self)
     }
 
     // MARK: Data
@@ -146,8 +155,10 @@ final class AppModel {
         applyLanguage()
         settingsRevision += 1
         reload()
-        if !library.isEmpty { _ = try? backups.writeDaily(library) }
+        diary.reload()
+        if !library.isEmpty { _ = try? backups.writeDaily(library, diary: allDiaryEntries) }
         await Reminders.update(model: self)
+        await diary.updateWaterReminder()
     }
 
     // MARK: Settings
@@ -260,8 +271,8 @@ final class AppModel {
         Binding(get: { self.paths[tab] ?? [] }, set: { self.paths[tab] = $0 })
     }
 
-    /// Module-local routes: plan, recipes, recipe/<id>, products, product/<id>, history,
-    /// order/<id>, analysis, analysis/<id>, recognition, settings.
+    /// Module-local routes: diary, diary/details|trends|settings|add, plan, recipes, recipe/<id>,
+    /// products, product/<id>, history, order/<id>, analysis, analysis/<id>, recognition, settings.
     func open(route: String) {
         let parts = route.split(separator: "/").map(String.init)
         let id = parts.count > 1 ? Int64(parts[1]) : nil
@@ -274,8 +285,19 @@ final class AppModel {
         case "history": tab = .history; paths[.history] = []
         case "order": if let id { open(.order(id), in: .history, replacing: true) }
         case "analysis":
-            if let id { open(.analysis(id), in: .analysis, replacing: true) } else { tab = .analysis; paths[.analysis] = [] }
+            tab = .diary
+            paths[.diary] = id.map { [.orderAnalyses, .analysis($0)] } ?? [.orderAnalyses]
+        case "diary":
+            tab = .diary
+            switch parts.count > 1 ? parts[1] : "" {
+            case "details": paths[.diary] = [.dayDetails]
+            case "trends": paths[.diary] = [.trends]
+            case "settings": paths[.diary] = [.nutritionSettings]
+            case "add": paths[.diary] = []; diary.showAddFood = true
+            default: paths[.diary] = []
+            }
         case "settings": showSettings = true
+        case "plan": tab = .plan; paths[.plan] = []
         default: tab = .plan; paths[.plan] = []
         }
     }
@@ -351,7 +373,7 @@ final class AppModel {
         let summary = NutritionCalculator.aggregate(orders: orders, recipes: library.recipesByID, products: library.productsByID)
         let run = AnalysisRun(orderIDs: orders.map(\.id), summary: summary, state: aiAvailable ? .loading : .manual)
         runs[run.id] = run
-        open(.newAnalysis(run.id), in: .analysis)
+        open(.newAnalysis(run.id), in: .diary)
         if aiAvailable { rate(run) }
     }
 
@@ -395,16 +417,26 @@ final class AppModel {
 
     // MARK: Backups and import
 
-    func backupData() throws -> Data { try Backup(library: library).encoded() }
+    func backupData() throws -> Data { try Backup(library: library, diary: allDiaryEntries).encoded() }
+
+    /// The whole diary for backups (photos are not included).
+    var allDiaryEntries: [DiaryEntry] { (try? store?.allDiaryEntries()) ?? [] }
 
     /// Replaces all data with a backup file; the current data is saved first.
     func restore(from data: Data) {
         do {
             let backup = try Backup.decode(data)
             if !library.isEmpty {
-                try backups.write(library, name: "before-restore-\(Int(Date().timeIntervalSince1970)).\(Backup.fileExtension)")
+                try backups.write(library, diary: allDiaryEntries, name: "before-restore-\(Int(Date().timeIntervalSince1970)).\(Backup.fileExtension)")
             }
-            if write({ try $0.replaceAll(with: backup.library) }) != nil {
+            let restored: Bool? = write { store in
+                try store.replaceAll(with: backup.library)
+                // Files made before the diary have none: the current diary stays.
+                if let diary = backup.diary { try store.replaceDiary(with: diary) }
+                return true
+            }
+            if restored != nil {
+                diary.reload()
                 draft = []
                 saveDraft()
                 paths = [:]
@@ -486,7 +518,7 @@ final class AppModel {
         guard let update = pendingUpdate else { return }
         pendingUpdate = nil
         if !library.isEmpty {
-            _ = try? backups.write(library, name: "before-update-\(Int(Date().timeIntervalSince1970)).\(Backup.fileExtension)")
+            _ = try? backups.write(library, diary: allDiaryEntries, name: "before-update-\(Int(Date().timeIntervalSince1970)).\(Backup.fileExtension)")
         }
         guard let summary = write({ try $0.apply(update) }) else { return }
         if let order = library.orders.first, !awaitsOrderPhoto(order) {

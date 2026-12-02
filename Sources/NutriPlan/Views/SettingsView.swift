@@ -37,6 +37,16 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    NavigationLink {
+                        NutritionSettingsView()
+                    } label: {
+                        Label(L("nutriplan.nutrition.title"), systemImage: "fork.knife")
+                    }
+                } footer: {
+                    Text(L("nutriplan.nutrition.settingsFooter"))
+                }
+
+                Section {
                     Toggle(L("nutriplan.settings.ai"), isOn: $aiEnabled)
                     if hasKey {
                         HStack {

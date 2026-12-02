@@ -60,6 +60,18 @@ enum Reminders {
     static let orderPhotoID = "order-photo"
     /// Evening of the day after the order, when the delivery has usually arrived.
     static let orderPhotoHour = 19
+    /// One-off "drink some water" when drinks are behind the day's pace (off by default).
+    static let waterID = "water"
+
+    static func scheduleWater(model: AppModel, at date: Date, drunk: Double, target: Double) async {
+        let notifier = model.context.notifier
+        if await notifier.authorizationStatus() == .notDetermined {
+            guard await notifier.requestAuthorization() else { return }
+        }
+        let body = L("nutriplan.notify.waterBody", Format.number(drunk / 1000, maxFractionDigits: 1), Format.number(target / 1000, maxFractionDigits: 1))
+        try? await notifier.schedule(id: waterID, title: L("nutriplan.notify.waterTitle"), body: body,
+                                     trigger: .after(max(60, date.timeIntervalSinceNow)), route: "diary")
+    }
 
     /// ISO weekday (1 = Monday) → localized name.
     nonisolated static func weekdayName(_ isoDay: Int) -> String {

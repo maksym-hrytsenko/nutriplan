@@ -1,12 +1,15 @@
 # Схема даних
 
-SQLite-файл `nutriplan.sqlite` у `context.storageDirectory` (у хабі — `Application Support/Modules/nutriplan/`). Версія схеми — `PRAGMA user_version` (`NutriStore.schemaVersion`, зараз 1). Таблиці повторюють модель бота ([BOT_SPEC.md §3](BOT_SPEC.md)); додані поля позначено **(дод.)**.
+SQLite-файл `nutriplan.sqlite` у `context.storageDirectory` (у хабі — `Application Support/Modules/nutriplan/`). Версія схеми — `PRAGMA user_version` (`NutriStore.schemaVersion`, зараз 2; міграції за версією, старі бази оновлюються самі). Таблиці повторюють модель бота ([BOT_SPEC.md §3](BOT_SPEC.md)); додані поля позначено **(дод.)**.
 
 ```
 products 1—N recipe_ingredients N—1 recipes
 recipes  1—N order_dishes       N—1 orders
 orders   1—N order_shopping_items N—1 products
 analyses (order_ids — список id замовлень)
+diary_entries 1—N diary_items N—1 products (необов'язково)
+diary_entries N—1 recipes (необов'язково)
+ai_cache (відповіді ШІ й Open Food Facts за ключем входу)
 ```
 
 ## products
@@ -26,6 +29,8 @@ analyses (order_ids — список id замовлень)
 | tesco_url | TEXT? **(дод.)** | пряме посилання на товар |
 | archived | INTEGER **(дод.)** | 1 — прихований, але на нього посилаються рецепти/замовлення |
 | updated_at | TEXT (ISO 8601) | |
+| barcode | TEXT? **(дод., v2)** | EAN/GTIN: щоденник знаходить товар сканером |
+| fiber/sugars/saturated_fat/salt_per_100 | REAL? **(дод., v2)** | на 100 г, для щоденника |
 
 ## recipes, recipe_ingredients
 
@@ -43,6 +48,15 @@ analyses (order_ids — список id замовлень)
 
 `id`, `created_at`, `order_ids` (`"3,5"`), `input_text` (агреговані дані, надіслані з промтом), `result_text` (відповідь дослівно), `source` (`claude` | `manual`), `model?`.
 
+## Щоденник харчування (дод., v2)
+
+Деталі, правила й джерела — [NUTRITION.md](NUTRITION.md).
+
+- `recipes.servings` REAL (за замовчуванням 1) — порцій з одного приготування.
+- `diary_entries`: `id`, `eaten_at` (ISO 8601), `day` (`yyyy-MM-dd`, локальна дата для вибірок за днями), `meal` (`breakfast`/`lunch`/`dinner`/`snack`/`drinks`), `title`, `note?`, `recipe_id?` (`SET NULL`), `photo?` (файл у `DiaryPhotos/`), `favorite`, `created_at`.
+- `diary_items`: `entry_id` (каскадне видалення), `position`, `name`, `grams` (мл для напоїв), `per100` (JSON `{"kcal": …, "protein": …}`, відсутній ключ = невідомо), `nova?` (1–4), `fruit_veg`, `drink`, `source` (`label`/`database`/`recipe`/`photo`/`text`/`manual`), `food_key?` (ключ бази), `product_id?` (`SET NULL`), `barcode?`. Редагування запису переписує його продукти повністю.
+- `ai_cache`: `key` PK (SHA-256 моделі, версії промту, мови, тексту й фото; для штрихкодів `off:<код>`), `kind` (`photo`/`text`/`off`), `model`, `created_at`, `answer` (відповідь дослівно), `input_tokens`, `output_tokens`, `cost_usd`. Повторний такий самий запит береться звідси без оплати; `photo` і `text` рахуються в денний ліміт і витрати місяця.
+
 ## Налаштування (`context.defaults`)
 
 | ключ | тип | за замовчуванням |
@@ -54,6 +68,12 @@ analyses (order_ids — список id замовлень)
 | `tescoSearchTemplate` | String з `{query}` | порожньо = `nakup.itesco.cz` |
 | `draftPlan` | JSON `[PlannedDish]` | чернетка тижня |
 | `hideChecked` | Bool | `false` |
+| `nutritionProfile` | JSON `NutritionProfile` | порожньо = загальні норми |
+| `foodAIMode` | `economy`/`main`/`off` | `economy` |
+| `foodAIDailyLimit` | Int | 20 |
+| `foodAIMock` | Bool | `false` (тестовий режим ШІ) |
+| `drinkSizes` | String «250, 330, 500» | 250, 330, 500 |
+| `waterReminders` | Bool | `false` |
 
 Ключ Claude API — лише Keychain (`com.mgricenko.nutriplan` / `anthropic-api-key`), не в копіях і не в налаштуваннях.
 
@@ -67,8 +87,8 @@ analyses (order_ids — список id замовлень)
 
 ## Формати обміну
 
-- **CSV товарів** — колонки бота (`name_cz,brand,measure_domain,package_size,avg_unit_weight_g,price_czk,calories_per_100,protein_per_100,fat_per_100,carbs_per_100,category`) + необов'язкові `aliases,tesco_url`. Імпорт оновлює товар з тією самою назвою й брендом (без урахування регістру), інакше додає; рядки з помилками пропускаються з номерами. Приклади: `examples/products_seed.csv`, `examples/products_template.csv`.
-- **Резервна копія `.nutriplan`** — JSON `{"format": "nutriplan-backup", "version": 1, "exported_at", "library": {products, recipes(з ingredients), orders(з dishes, items), analyses}}` з id. Відновлення замінює все й спершу зберігає поточні дані в `Backups/before-restore-*.nutriplan`. Несумісна зміна формату: +1 у `Backup.currentVersion`, старі файли мають читатися. Нові поля моделей додаються з типовим значенням у `init(from:)`.
+- **CSV товарів** (нові необов'язкові колонки v2: `barcode,fiber_per_100,sugars_per_100,saturated_fat_per_100,salt_per_100`) — колонки бота (`name_cz,brand,measure_domain,package_size,avg_unit_weight_g,price_czk,calories_per_100,protein_per_100,fat_per_100,carbs_per_100,category`) + необов'язкові `aliases,tesco_url`. Імпорт оновлює товар з тією самою назвою й брендом (без урахування регістру), інакше додає; рядки з помилками пропускаються з номерами. Приклади: `examples/products_seed.csv`, `examples/products_template.csv`.
+- **Резервна копія `.nutriplan`** — JSON `{"format": "nutriplan-backup", "version": 1, "exported_at", "library": {products, recipes(з ingredients), orders(з dishes, items), analyses}}` з id. Відновлення замінює все й спершу зберігає поточні дані в `Backups/before-restore-*.nutriplan`. Несумісна зміна формату: +1 у `Backup.currentVersion`, старі файли мають читатися. Нові поля моделей додаються з типовим значенням у `init(from:)`. Поле `diary` (записи щоденника без фото) — необов'язкове: копія без нього щоденник не змінює.
 - **Файл оновлення `.nutriplan`** (`LibraryUpdate`): рецепти й товари, які готує Claude з рецептів користувача й фото замовлень Tesco (процес — у [CLAUDE.md](../CLAUDE.md), розділ «Рецепти й товари через Claude»). Розширення те саме, що в копії, а розрізняє їх поле `format`. Нічого не замінює й не видаляє; перед застосуванням показує підсумок і зберігає поточні дані в `Backups/before-update-*.nutriplan`.
 
   ```json
@@ -96,4 +116,5 @@ analyses (order_ids — список id замовлень)
   - **Рецепти** зіставляються за назвою (серед неархівних), інакше створюються. Інгредієнт з тією самою назвою отримує `product`, `quantity` і `unit_note` з файлу, інші інгредієнти додаються в кінець, ніщо не видаляється. `instructions` і `tags` заповнюються, лише якщо порожні.
   - **`product`** в інгредієнті посилається на товар із файлу чи застосунку за назвою й брендом. Без бренду підходить єдиний товар із такою назвою. Не знайдено — інгредієнт лишається без товару (лічильник «Без знайденого товару»). `quantity` задається в базовій одиниці товару (г чи шт).
   - Назва інгредієнта, прив'язаного до товару, додається до `aliases` товару: розпізнавання на пристрої навчається.
+  - Товар також приймає `barcode`, `fiber_per_100`, `sugars_per_100`, `saturated_fat_per_100`, `salt_per_100`; рецепт — `servings`.
   - Несумісна зміна формату: +1 у `LibraryUpdate.currentVersion`.

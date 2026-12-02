@@ -38,6 +38,7 @@ struct RecipeEditorView: View {
     @State private var instructions: String
     @State private var ingredients: [IngredientDraft]
     @State private var pickingFor: IngredientDraft.ID?
+    @State private var servings: Double
     @FocusState private var focusedRow: IngredientDraft.ID?
 
     init(recipe: Recipe, banner: AnyView? = nil, onSaved: @escaping (Int64) -> Void = { _ in }) {
@@ -48,6 +49,7 @@ struct RecipeEditorView: View {
         _tags = State(initialValue: recipe.tags)
         _instructions = State(initialValue: recipe.instructions)
         _ingredients = State(initialValue: recipe.ingredients.map(IngredientDraft.init))
+        _servings = State(initialValue: recipe.servings)
     }
 
     var body: some View {
@@ -60,6 +62,8 @@ struct RecipeEditorView: View {
                     TextField(L("nutriplan.recipe.tagsPlaceholder"), text: $tags)
                         .font(.subheadline)
                         .textInputAutocapitalization(.never)
+                    Stepper(L("nutriplan.recipe.servings", Format.number(servings, maxFractionDigits: 1)), value: $servings, in: 0.5...30, step: 0.5)
+                        .font(.subheadline)
                 }
                 Section {
                     ForEach($ingredients) { $row in
@@ -154,6 +158,7 @@ struct RecipeEditorView: View {
         recipe.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         recipe.tags = Recipe.splitTags(tags).joined(separator: ", ")
         recipe.instructions = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
+        recipe.servings = servings
         recipe.ingredients = ingredients.enumerated().compactMap { index, row in
             let name = row.nameRaw.trimmingCharacters(in: .whitespaces)
             guard !name.isEmpty else { return nil }

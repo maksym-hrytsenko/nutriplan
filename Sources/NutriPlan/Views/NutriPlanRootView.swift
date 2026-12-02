@@ -2,7 +2,7 @@ import SwiftUI
 import PocketKit
 import NutriPlanCore
 
-/// The whole app: tabs Week, Recipes, Products, History, Analysis. Used by the hub module and
+/// The whole app: tabs Food (diary), Week, Recipes, Products, History; the order rating lives in the Food tab. Used by the hub module and
 /// by the standalone app (`showsHubButton: false`). The theme follows the system.
 public struct NutriPlanRootView: View {
     private let showsHubButton: Bool
@@ -17,19 +17,20 @@ public struct NutriPlanRootView: View {
     public var body: some View {
         @Bindable var model = model
         TabView(selection: $model.tab) {
+            tab(.diary, L("nutriplan.tab.diary"), "fork.knife") { DiaryView() }
             tab(.plan, L("nutriplan.tab.plan"), "calendar") { PlanView() }
             tab(.recipes, L("nutriplan.tab.recipes"), "book") { RecipesView() }
             tab(.products, L("nutriplan.tab.products"), "shippingbox") { ProductsView() }
             tab(.history, L("nutriplan.tab.history"), "clock.arrow.circlepath") { HistoryView() }
-            tab(.analysis, L("nutriplan.tab.analysis"), "chart.pie") { AnalysisView() }
         }
         .tint(.nutriAccent)
         .environment(model)
+        .environment(model.diary)
         .environment(\.showsHubButton, showsHubButton)
         .environment(\.locale, Localization.locale)
         .id(model.language)
         .sheet(isPresented: $model.showSettings) {
-            SettingsView().environment(model)
+            SettingsView().environment(model).environment(model.diary)
         }
         .sheet(isPresented: Binding(get: { model.recognition != nil }, set: { if !$0 { model.cancelRecognition() } })) {
             RecognitionSheet().environment(model)
@@ -82,6 +83,11 @@ public struct NutriPlanRootView: View {
         case .order(let id): OrderDetailView(orderID: id)
         case .analysis(let id): AnalysisResultView(analysisID: id)
         case .newAnalysis(let id): AnalysisRunView(runID: id)
+        case .orderAnalyses: AnalysisView()
+        case .diaryEntry(let id): DiaryEntryScreen(entryID: id)
+        case .dayDetails: DayDetailsView()
+        case .trends: TrendsView()
+        case .nutritionSettings: NutritionSettingsView()
         }
     }
 }
