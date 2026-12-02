@@ -1,0 +1,26 @@
+{
+  "variants": [
+    {
+      "title": "Бутерброди з сиром, огірок і чай із цукром",
+      "probability": 0.85,
+      "items": [
+        {"name": "Хліб житній", "base_key": "bread_rye", "grams": 60, "grams_min": 50, "grams_max": 80,
+         "per100": {"kcal": 259, "protein": 8.5, "fat": 3.3, "saturated_fat": 0.6, "carbs": 48.3, "sugars": 3.9, "added_sugars": 2.0, "fiber": 5.8, "salt": 1.5, "caffeine": 0, "alcohol": 0, "fluid": null},
+         "nova": 3, "fruit_veg": false, "drink": false},
+        {"name": "Сир твердий", "base_key": "cheese_edam", "grams": 40, "grams_min": 30, "grams_max": 50,
+         "per100": {"kcal": 357, "protein": 25, "fat": 27.8, "saturated_fat": 17.6, "carbs": 1.4, "sugars": 1.4, "added_sugars": 0, "fiber": 0, "salt": 2.4, "caffeine": 0, "alcohol": 0, "fluid": null},
+         "nova": 3, "fruit_veg": false, "drink": false},
+        {"name": "Огірок", "base_key": "cucumber", "grams": 100, "grams_min": 80, "grams_max": 150,
+         "per100": {"kcal": 15, "protein": 0.7, "fat": 0.1, "saturated_fat": 0, "carbs": 3.6, "sugars": 1.7, "added_sugars": 0, "fiber": 0.5, "salt": 0, "caffeine": 0, "alcohol": 0, "fluid": null},
+         "nova": 1, "fruit_veg": true, "drink": false},
+        {"name": "Чай чорний", "base_key": "tea_black", "grams": 250, "grams_min": 200, "grams_max": 300,
+         "per100": {"kcal": 1, "protein": 0, "fat": 0, "saturated_fat": 0, "carbs": 0.3, "sugars": 0, "added_sugars": 0, "fiber": 0, "salt": 0, "caffeine": 20, "alcohol": 0, "fluid": 99.7},
+         "nova": 1, "fruit_veg": false, "drink": true},
+        {"name": "Цукор у чаї", "base_key": "sugar", "grams": 10, "grams_min": 5, "grams_max": 15,
+         "per100": {"kcal": 387, "protein": 0, "fat": 0, "saturated_fat": 0, "carbs": 100, "sugars": 100, "added_sugars": 100, "fiber": 0, "salt": 0, "caffeine": 0, "alcohol": 0, "fluid": null},
+         "nova": 2, "fruit_veg": false, "drink": false}
+      ]
+    }
+  ],
+  "questions": []
+}

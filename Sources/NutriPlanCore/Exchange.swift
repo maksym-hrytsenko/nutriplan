@@ -6,6 +6,7 @@ public enum ProductCSV {
     public static let columns = [
         "name_cz", "brand", "measure_domain", "package_size", "avg_unit_weight_g", "price_czk",
         "calories_per_100", "protein_per_100", "fat_per_100", "carbs_per_100", "category", "aliases", "tesco_url",
+        "barcode", "fiber_per_100", "sugars_per_100", "saturated_fat_per_100", "salt_per_100",
     ]
 
     public struct LineError: Hashable, Sendable {
@@ -51,7 +52,9 @@ public enum ProductCSV {
                 priceCZK: number("price_czk"), caloriesPer100: number("calories_per_100"),
                 proteinPer100: number("protein_per_100"), fatPer100: number("fat_per_100"),
                 carbsPer100: number("carbs_per_100"), category: column("category", row),
-                aliases: column("aliases", row), tescoURL: column("tesco_url", row)))
+                aliases: column("aliases", row), tescoURL: column("tesco_url", row),
+                barcode: column("barcode", row), fiberPer100: number("fiber_per_100"), sugarsPer100: number("sugars_per_100"),
+                saturatedFatPer100: number("saturated_fat_per_100"), saltPer100: number("salt_per_100")))
         }
         return Result(products: products, errors: errors)
     }
@@ -67,6 +70,7 @@ public enum ProductCSV {
                 p.nameCZ, p.brand ?? "", p.measureDomain.rawValue, value(p.packageSize), value(p.avgUnitWeightG),
                 value(p.priceCZK), value(p.caloriesPer100), value(p.proteinPer100), value(p.fatPer100),
                 value(p.carbsPer100), p.category ?? "", p.aliases ?? "", p.tescoURL ?? "",
+                p.barcode ?? "", value(p.fiberPer100), value(p.sugarsPer100), value(p.saturatedFatPer100), value(p.saltPer100),
             ]
             lines.append(fields.map(CSV.escape).joined(separator: ","))
         }
@@ -132,17 +136,30 @@ public struct Backup: Codable, Sendable {
     public var version: Int
     public var exportedAt: Date
     public var library: Library
+    /// Food diary records (photos stay on the device). nil in files made before the diary:
+    /// restoring such a file keeps the current diary.
+    public var diary: [DiaryEntry]?
 
-    public init(library: Library, exportedAt: Date = Date()) {
+    public init(library: Library, diary: [DiaryEntry]? = nil, exportedAt: Date = Date()) {
         format = "nutriplan-backup"
         version = Self.currentVersion
         self.exportedAt = exportedAt
         self.library = library
+        self.diary = diary
     }
 
     enum CodingKeys: String, CodingKey {
-        case format, version, library
+        case format, version, library, diary
         case exportedAt = "exported_at"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        format = try c.decode(String.self, forKey: .format)
+        version = try c.decode(Int.self, forKey: .version)
+        exportedAt = try c.decodeIfPresent(Date.self, forKey: .exportedAt) ?? Date()
+        library = try c.decode(Library.self, forKey: .library)
+        diary = try c.decodeIfPresent([DiaryEntry].self, forKey: .diary)
     }
 
     public enum BackupError: Error, Equatable {

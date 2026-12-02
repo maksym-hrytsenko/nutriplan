@@ -31,12 +31,21 @@ public struct Product: Identifiable, Hashable, Codable, Sendable {
     /// Hidden from lists and pickers, kept for recipes and history that reference it.
     public var archived: Bool
     public var updatedAt: Date
+    /// EAN/GTIN from the package: the food diary finds the product by its barcode. App addition.
+    public var barcode: String?
+    /// Extended nutrition per 100 g for the food diary (fiber, sugars, saturated fat, salt). App addition.
+    public var fiberPer100: Double?
+    public var sugarsPer100: Double?
+    public var saturatedFatPer100: Double?
+    public var saltPer100: Double?
 
     public init(id: Int64 = 0, nameCZ: String, brand: String? = nil, measureDomain: MeasureDomain = .weight,
                 packageSize: Double, avgUnitWeightG: Double? = nil, priceCZK: Double? = nil,
                 caloriesPer100: Double? = nil, proteinPer100: Double? = nil, fatPer100: Double? = nil,
                 carbsPer100: Double? = nil, category: String? = nil, aliases: String? = nil,
-                tescoURL: String? = nil, archived: Bool = false, updatedAt: Date = Date()) {
+                tescoURL: String? = nil, archived: Bool = false, updatedAt: Date = Date(),
+                barcode: String? = nil, fiberPer100: Double? = nil, sugarsPer100: Double? = nil,
+                saturatedFatPer100: Double? = nil, saltPer100: Double? = nil) {
         self.id = id
         self.nameCZ = nameCZ
         self.brand = brand
@@ -53,10 +62,15 @@ public struct Product: Identifiable, Hashable, Codable, Sendable {
         self.tescoURL = tescoURL
         self.archived = archived
         self.updatedAt = updatedAt
+        self.barcode = barcode
+        self.fiberPer100 = fiberPer100
+        self.sugarsPer100 = sugarsPer100
+        self.saturatedFatPer100 = saturatedFatPer100
+        self.saltPer100 = saltPer100
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, brand, category, aliases, archived
+        case id, brand, category, aliases, archived, barcode
         case nameCZ = "name_cz"
         case measureDomain = "measure_domain"
         case packageSize = "package_size"
@@ -68,6 +82,10 @@ public struct Product: Identifiable, Hashable, Codable, Sendable {
         case carbsPer100 = "carbs_per_100"
         case tescoURL = "tesco_url"
         case updatedAt = "updated_at"
+        case fiberPer100 = "fiber_per_100"
+        case sugarsPer100 = "sugars_per_100"
+        case saturatedFatPer100 = "saturated_fat_per_100"
+        case saltPer100 = "salt_per_100"
     }
 
     public init(from decoder: Decoder) throws {
@@ -88,6 +106,11 @@ public struct Product: Identifiable, Hashable, Codable, Sendable {
         tescoURL = try c.decodeIfPresent(String.self, forKey: .tescoURL)
         archived = try c.decodeIfPresent(Bool.self, forKey: .archived) ?? false
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
+        barcode = try c.decodeIfPresent(String.self, forKey: .barcode)
+        fiberPer100 = try c.decodeIfPresent(Double.self, forKey: .fiberPer100)
+        sugarsPer100 = try c.decodeIfPresent(Double.self, forKey: .sugarsPer100)
+        saturatedFatPer100 = try c.decodeIfPresent(Double.self, forKey: .saturatedFatPer100)
+        saltPer100 = try c.decodeIfPresent(Double.self, forKey: .saltPer100)
     }
 
     /// "Name (brand)" as shown in lists and the shopping list.
@@ -158,9 +181,11 @@ public struct Recipe: Identifiable, Hashable, Codable, Sendable {
     public var archived: Bool
     public var createdAt: Date
     public var ingredients: [RecipeIngredient]
+    /// Portions one cooking gives; the food diary logs a share of the recipe. App addition.
+    public var servings: Double
 
     public init(id: Int64 = 0, title: String, instructions: String = "", tags: String = "",
-                archived: Bool = false, createdAt: Date = Date(), ingredients: [RecipeIngredient] = []) {
+                archived: Bool = false, createdAt: Date = Date(), ingredients: [RecipeIngredient] = [], servings: Double = 1) {
         self.id = id
         self.title = title
         self.instructions = instructions
@@ -168,10 +193,11 @@ public struct Recipe: Identifiable, Hashable, Codable, Sendable {
         self.archived = archived
         self.createdAt = createdAt
         self.ingredients = ingredients
+        self.servings = servings
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, instructions, tags, archived, ingredients
+        case id, title, instructions, tags, archived, ingredients, servings
         case createdAt = "created_at"
     }
 
@@ -184,6 +210,7 @@ public struct Recipe: Identifiable, Hashable, Codable, Sendable {
         archived = try c.decodeIfPresent(Bool.self, forKey: .archived) ?? false
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         ingredients = try c.decodeIfPresent([RecipeIngredient].self, forKey: .ingredients) ?? []
+        servings = max(try c.decodeIfPresent(Double.self, forKey: .servings) ?? 1, 0.25)
     }
 
     public var tagList: [String] { Recipe.splitTags(tags) }

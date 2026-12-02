@@ -1,0 +1,126 @@
+key,usda_description,group,portion_g,portion,nova,fruit_veg,drink,free_sugars,uk,ru,en,cs
+bread_white,"Bread, white, commercially prepared (includes soft bread crumbs)",grains,30,slice,3,0,0,,Хліб білий,Хлеб белый,White bread,Bílý chléb
+bread_wholewheat,"Bread, whole-wheat, commercially prepared",grains,30,slice,3,0,0,,Хліб цільнозерновий,Хлеб цельнозерновой,Whole-wheat bread,Celozrnný chléb
+bread_rye,"Bread, rye",grains,30,slice,3,0,0,,Хліб житній,Хлеб ржаной,Rye bread,Žitný chléb
+roll_white,"Rolls, dinner, plain, commercially prepared (includes brown-and-serve)",grains,50,piece,3,0,0,,Булочка,Булочка,Bread roll,Rohlík
+croissant,"Croissants, butter",grains,60,piece,4,0,0,,Круасан,Круассан,Croissant,Croissant
+rice_white_cooked,"Rice, white, long-grain, regular, enriched, cooked",grains,180,serving,1,0,0,,Рис білий варений,Рис белый варёный,White rice (cooked),Rýže bílá vařená
+rice_brown_cooked,"Rice, brown, long-grain, cooked (Includes foods for USDA's Food Distribution Program)",grains,180,serving,1,0,0,,Рис бурий варений,Рис бурый варёный,Brown rice (cooked),Rýže natural vařená
+pasta_cooked,"Pasta, cooked, enriched, without added salt",grains,200,serving,1,0,0,,Макарони варені,Макароны варёные,Pasta (cooked),Těstoviny vařené
+buckwheat_cooked,"Buckwheat groats, roasted, cooked",grains,180,serving,1,0,0,,Гречка варена,Гречка варёная,Buckwheat (cooked),Pohanka vařená
+oats_dry,"Cereals, oats, regular and quick, not fortified, dry",grains,40,serving,1,0,0,,Вівсяні пластівці,Овсяные хлопья,Rolled oats (dry),Ovesné vločky
+oatmeal_cooked,"Cereals, oats, regular and quick, unenriched, cooked with water (includes boiling and microwaving), without salt",grains,250,serving,1,0,0,,Вівсянка на воді,Овсянка на воде,Oatmeal with water,Ovesná kaše na vodě
+couscous_cooked,"Couscous, cooked",grains,160,serving,1,0,0,,Кускус варений,Кускус варёный,Couscous (cooked),Kuskus vařený
+quinoa_cooked,"Quinoa, cooked",grains,180,serving,1,0,0,,Кіноа варена,Киноа варёная,Quinoa (cooked),Quinoa vařená
+flour_wheat,"Wheat flour, white, all-purpose, enriched, bleached",grains,10,tbsp,1,0,0,,Борошно пшеничне,Мука пшеничная,Wheat flour,Pšeničná mouka
+granola,"Cereals ready-to-eat, granola, homemade",grains,50,serving,3,0,0,,Гранола,Гранола,Granola,Granola
+potato_boiled,"Potatoes, boiled, cooked without skin, flesh, without salt",potatoes,200,serving,1,0,0,,Картопля варена,Картофель варёный,Boiled potatoes,Vařené brambory
+potato_baked,"Potatoes, baked, flesh and skin, without salt",potatoes,200,serving,1,0,0,,Картопля запечена,Картофель запечённый,Baked potato,Pečené brambory
+fries,"Fast foods, potato, french fried in vegetable oil",potatoes,120,serving,4,0,0,,Картопля фрі,Картофель фри,French fries,Hranolky
+chips,"Snacks, potato chips, plain, salted",sweets,30,serving,4,0,0,,Чипси,Чипсы,Potato chips,Chipsy
+chicken_breast,"Chicken, broilers or fryers, breast, meat only, cooked, roasted",meat,150,serving,1,0,0,,Куряче філе (готове),Куриное филе (готовое),Chicken breast (cooked),Kuřecí prsa (hotová)
+chicken_thigh,"Chicken, broilers or fryers, thigh, meat only, cooked, roasted",meat,150,serving,1,0,0,,Куряче стегно (готове),Куриное бедро (готовое),Chicken thigh (cooked),Kuřecí stehno (hotové)
+turkey_breast,"Turkey, whole, breast, meat only, cooked, roasted",meat,150,serving,1,0,0,,Індичка філе (готове),Индейка филе (готовое),Turkey breast (cooked),Krůtí prsa (hotová)
+pork_loin,"Pork, fresh, loin, whole, separable lean only, cooked, roasted",meat,150,serving,1,0,0,,Свинина корейка (готова),Свинина корейка (готовая),Pork loin (cooked),Vepřová panenka (hotová)
+beef_ground,"Beef, ground, 85% lean meat / 15% fat, patty, cooked, broiled",meat,120,serving,1,0,0,,Яловичий фарш (готовий),Говяжий фарш (готовый),Ground beef (cooked),Hovězí mleté (hotové)
+ham,"Ham, sliced, regular (approximately 11% fat)",meat,20,slice,4,0,0,,Шинка,Ветчина,Ham,Šunka
+salami,"Salami, cooked, beef and pork",meat,10,slice,4,0,0,,Салямі,Салями,Salami,Salám
+sausage,"Frankfurter, beef, pork, and turkey, fat free",meat,50,piece,4,0,0,,Сосиска,Сосиска,Frankfurter,Párek
+bacon,"Pork, cured, bacon, cooked, baked",meat,8,slice,4,0,0,,Бекон,Бекон,Bacon,Slanina
+salmon,"Fish, salmon, Atlantic, farmed, cooked, dry heat",fish,150,serving,1,0,0,,Лосось (готовий),Лосось (готовый),Salmon (cooked),Losos (hotový)
+tuna_canned,"Fish, tuna, light, canned in water, without salt, drained solids",fish,80,serving,3,0,0,,Тунець консервований,Тунец консервированный,Canned tuna,Tuňák v konzervě
+cod,"Fish, cod, Atlantic, cooked, dry heat",fish,150,serving,1,0,0,,Тріска (готова),Треска (готовая),Cod (cooked),Treska (hotová)
+herring_pickled,"Fish, herring, Atlantic, pickled",fish,50,serving,3,0,0,,Оселедець маринований,Сельдь маринованная,Pickled herring,Marinovaný sleď
+egg,"Egg, whole, raw, fresh",eggs,50,piece,1,0,0,,Яйце,Яйцо,Egg,Vejce
+egg_boiled,"Egg, whole, cooked, hard-boiled",eggs,50,piece,1,0,0,,Яйце варене,Яйцо варёное,Boiled egg,Vařené vejce
+egg_fried,"Egg, whole, cooked, fried",eggs,46,piece,1,0,0,,Яєчня (1 яйце),Яичница (1 яйцо),Fried egg,Smažené vejce
+milk_low,"Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D",dairy,250,glass,1,0,1,,Молоко 1.5–2%,Молоко 1.5–2%,Milk 2%,Mléko polotučné
+milk_whole,"Milk, whole, 3.25% milkfat, with added vitamin D",dairy,250,glass,1,0,1,,Молоко 3.5%,Молоко 3.5%,Whole milk,Mléko plnotučné
+yogurt_plain,"Yogurt, plain, whole milk",dairy,150,serving,1,0,0,,Йогурт натуральний,Йогурт натуральный,Plain yogurt,Bílý jogurt
+yogurt_greek,"Yogurt, Greek, plain, nonfat (Includes foods for USDA's Food Distribution Program)",dairy,150,serving,1,0,0,,Грецький йогурт 0%,Греческий йогурт 0%,Greek yogurt (nonfat),Řecký jogurt 0 %
+yogurt_fruit,"Yogurt, fruit, low fat,9 g protein/8 oz",dairy,150,serving,4,0,0,all,Йогурт фруктовий,Йогурт фруктовый,Fruit yogurt,Ovocný jogurt
+kefir,"Kefir, lowfat, plain, LIFEWAY",dairy,250,glass,1,0,1,,Кефір,Кефир,Kefir,Kefír
+cottage_cheese,"Cheese, cottage, lowfat, 2% milkfat",dairy,100,serving,1,0,0,,Сир кисломолочний,Творог,Cottage cheese / quark,Tvaroh
+cheese_edam,"Cheese, edam",dairy,20,slice,3,0,0,,Сир твердий (едам),Сыр твёрдый (эдам),Edam cheese,Eidam
+cheese_mozzarella,"Cheese, mozzarella, whole milk",dairy,30,serving,3,0,0,,Моцарела,Моцарелла,Mozzarella,Mozzarella
+cheese_parmesan,"Cheese, parmesan, hard",dairy,10,tbsp,3,0,0,,Пармезан,Пармезан,Parmesan,Parmazán
+cheese_feta,"Cheese, feta",dairy,30,serving,3,0,0,,Фета,Фета,Feta,Feta
+butter,"Butter, salted",fats,10,tsp,2,0,0,,Вершкове масло,Сливочное масло,Butter,Máslo
+sour_cream,"Cream, sour, cultured",dairy,30,tbsp,1,0,0,,Сметана,Сметана,Sour cream,Zakysaná smetana
+cream_heavy,"Cream, fluid, heavy whipping",dairy,15,tbsp,1,0,0,,Вершки 33%,Сливки 33%,Heavy cream,Smetana ke šlehání
+oil_olive,"Oil, olive, salad or cooking",fats,10,tbsp,2,0,0,,Олія оливкова,Масло оливковое,Olive oil,Olivový olej
+oil_sunflower,"Oil, sunflower, linoleic, (approx. 65%)",fats,10,tbsp,2,0,0,,Олія соняшникова,Масло подсолнечное,Sunflower oil,Slunečnicový olej
+oil_canola,"Oil, canola",fats,10,tbsp,2,0,0,,Олія ріпакова,Масло рапсовое,Rapeseed oil,Řepkový olej
+mayonnaise,"Salad dressing, mayonnaise, regular",sauces,15,tbsp,4,0,0,,Майонез,Майонез,Mayonnaise,Majonéza
+ketchup,"Catsup",sauces,15,tbsp,4,0,0,all,Кетчуп,Кетчуп,Ketchup,Kečup
+mustard,"Mustard, prepared, yellow",sauces,5,tsp,3,0,0,,Гірчиця,Горчица,Mustard,Hořčice
+tomato,"Tomatoes, red, ripe, raw, year round average",vegetables,120,piece,1,1,0,,Помідор,Помидор,Tomato,Rajče
+cucumber,"Cucumber, with peel, raw",vegetables,150,piece,1,1,0,,Огірок,Огурец,Cucumber,Okurka
+carrot,"Carrots, raw",vegetables,70,piece,1,1,0,,Морква,Морковь,Carrot,Mrkev
+onion,"Onions, raw",vegetables,100,piece,1,1,0,,Цибуля,Лук,Onion,Cibule
+garlic,"Garlic, raw",vegetables,3,piece,1,1,0,,Часник (зубчик),Чеснок (зубчик),Garlic (clove),Česnek (stroužek)
+pepper_red,"Peppers, sweet, red, raw",vegetables,150,piece,1,1,0,,Перець солодкий,Перец сладкий,Bell pepper,Paprika
+cabbage,"Cabbage, raw",vegetables,100,serving,1,1,0,,Капуста,Капуста,Cabbage,Zelí
+sauerkraut,"Sauerkraut, canned, solids and liquids",vegetables,100,serving,3,1,0,,Квашена капуста,Квашеная капуста,Sauerkraut,Kysané zelí
+broccoli,"Broccoli, cooked, boiled, drained, without salt",vegetables,150,serving,1,1,0,,Броколі,Брокколи,Broccoli,Brokolice
+cauliflower,"Cauliflower, cooked, boiled, drained, without salt",vegetables,150,serving,1,1,0,,Цвітна капуста,Цветная капуста,Cauliflower,Květák
+lettuce,"Lettuce, green leaf, raw",vegetables,50,serving,1,1,0,,Салат листовий,Салат листовой,Lettuce,Hlávkový salát
+spinach,"Spinach, raw",vegetables,50,serving,1,1,0,,Шпинат,Шпинат,Spinach,Špenát
+zucchini,"Squash, summer, zucchini, includes skin, raw",vegetables,200,piece,1,1,0,,Кабачок,Кабачок,Zucchini,Cuketa
+mushrooms,"Mushrooms, white, raw",vegetables,100,serving,1,1,0,,Печериці,Шампиньоны,Mushrooms,Žampiony
+beetroot,"Beets, cooked, boiled, drained",vegetables,100,serving,1,1,0,,Буряк варений,Свёкла варёная,Beetroot (cooked),Červená řepa vařená
+peas,"Peas, green, frozen, cooked, boiled, drained, without salt",vegetables,80,serving,1,1,0,,Горошок зелений,Горошек зелёный,Green peas,Hrášek
+corn_canned,"Corn, sweet, yellow, canned, whole kernel, drained solids",vegetables,80,serving,3,1,0,,Кукурудза консервована,Кукуруза консервированная,Sweet corn (canned),Kukuřice sterilovaná
+green_beans,"Beans, snap, green, cooked, boiled, drained, without salt",vegetables,100,serving,1,1,0,,Стручкова квасоля,Стручковая фасоль,Green beans,Zelené fazolky
+avocado,"Avocados, raw, all commercial varieties",vegetables,70,serving,1,1,0,,Авокадо,Авокадо,Avocado,Avokádo
+pickles,"Pickles, cucumber, dill or kosher dill",vegetables,60,piece,3,1,0,,Огірок маринований,Огурец маринованный,Pickled cucumber,Kyselá okurka
+lentils,"Lentils, mature seeds, cooked, boiled, without salt",legumes,150,serving,1,1,0,,Сочевиця варена,Чечевица варёная,Lentils (cooked),Čočka vařená
+chickpeas,"Chickpeas (garbanzo beans, bengal gram), mature seeds, cooked, boiled, without salt",legumes,150,serving,1,1,0,,Нут варений,Нут варёный,Chickpeas (cooked),Cizrna vařená
+beans_red,"Beans, kidney, red, mature seeds, cooked, boiled, without salt",legumes,150,serving,1,1,0,,Квасоля червона варена,Фасоль красная варёная,Kidney beans (cooked),Fazole červené vařené
+tofu,"Tofu, raw, firm, prepared with calcium sulfate",legumes,100,serving,3,0,0,,Тофу,Тофу,Tofu,Tofu
+hummus,"Hummus, commercial",legumes,50,serving,3,0,0,,Хумус,Хумус,Hummus,Hummus
+apple,"Apples, raw, with skin (Includes foods for USDA's Food Distribution Program)",fruits,180,piece,1,1,0,,Яблуко,Яблоко,Apple,Jablko
+banana,"Bananas, raw",fruits,120,piece,1,1,0,,Банан,Банан,Banana,Banán
+orange,"Oranges, raw, all commercial varieties",fruits,150,piece,1,1,0,,Апельсин,Апельсин,Orange,Pomeranč
+mandarin,"Tangerines, (mandarin oranges), raw",fruits,80,piece,1,1,0,,Мандарин,Мандарин,Mandarin,Mandarinka
+pear,"Pears, raw",fruits,170,piece,1,1,0,,Груша,Груша,Pear,Hruška
+grapes,"Grapes, red or green (European type, such as Thompson seedless), raw",fruits,100,serving,1,1,0,,Виноград,Виноград,Grapes,Hroznové víno
+strawberries,"Strawberries, raw",fruits,150,serving,1,1,0,,Полуниця,Клубника,Strawberries,Jahody
+blueberries,"Blueberries, raw",fruits,100,serving,1,1,0,,Лохина,Голубика,Blueberries,Borůvky
+raspberries,"Raspberries, raw",fruits,100,serving,1,1,0,,Малина,Малина,Raspberries,Maliny
+kiwi,"Kiwifruit, green, raw",fruits,75,piece,1,1,0,,Ківі,Киви,Kiwi,Kiwi
+watermelon,"Watermelon, raw",fruits,300,serving,1,1,0,,Кавун,Арбуз,Watermelon,Meloun vodní
+plum,"Plums, raw",fruits,65,piece,1,1,0,,Слива,Слива,Plum,Švestka
+peach,"Peaches, yellow, raw",fruits,150,piece,1,1,0,,Персик,Персик,Peach,Broskev
+lemon,"Lemons, raw, without peel",fruits,60,piece,1,1,0,,Лимон,Лимон,Lemon,Citron
+raisins,"Raisins, dark, seedless (Includes foods for USDA's Food Distribution Program)",fruits,30,serving,1,1,0,,Родзинки,Изюм,Raisins,Rozinky
+walnuts,"Nuts, walnuts, english",nuts,30,serving,1,0,0,,Волоські горіхи,Грецкие орехи,Walnuts,Vlašské ořechy
+almonds,"Nuts, almonds",nuts,30,serving,1,0,0,,Мигдаль,Миндаль,Almonds,Mandle
+peanuts,"Peanuts, all types, dry-roasted, with salt",nuts,30,serving,3,0,0,,Арахіс солоний,Арахис солёный,Salted peanuts,Arašídy solené
+peanut_butter,"Peanut butter, smooth style, with salt (Includes foods for USDA's Food Distribution Program)",nuts,16,tbsp,3,0,0,,Арахісова паста,Арахисовая паста,Peanut butter,Arašídové máslo
+sunflower_seeds,"Seeds, sunflower seed kernels, dried",nuts,30,serving,1,0,0,,Насіння соняшнику,Семечки подсолнечника,Sunflower seeds,Slunečnicová semínka
+sugar,"Sugars, granulated",sweets,5,tsp,2,0,0,all,Цукор,Сахар,Sugar,Cukr
+honey,"Honey",sweets,10,tsp,2,0,0,all,Мед,Мёд,Honey,Med
+jam,"Jams and preserves",sweets,20,tbsp,3,0,0,all,Джем,Джем,Jam,Džem
+chocolate_dark,"Chocolate, dark, 70-85% cacao solids",sweets,20,serving,3,0,0,all,Шоколад чорний 70–85%,Шоколад тёмный 70–85%,Dark chocolate 70–85%,Hořká čokoláda 70–85 %
+chocolate_milk,"Candies, milk chocolate",sweets,25,serving,4,0,0,all,Шоколад молочний,Шоколад молочный,Milk chocolate,Mléčná čokoláda
+cookies,"Cookies, butter, commercially prepared, enriched",sweets,30,serving,4,0,0,all,Печиво,Печенье,Cookies,Sušenky
+cake_chocolate,"Cake, chocolate, commercially prepared with chocolate frosting, in-store bakery",sweets,80,piece,4,0,0,all,Торт шоколадний,Торт шоколадный,Chocolate cake,Čokoládový dort
+ice_cream,"Ice creams, vanilla",sweets,70,serving,4,0,0,all,Морозиво,Мороженое,Ice cream,Zmrzlina
+pizza,"Pizza, cheese topping, regular crust, frozen, cooked",prepared,150,slice,4,0,0,,Піца з сиром,Пицца с сыром,Cheese pizza,Pizza se sýrem
+hamburger,"Fast foods, hamburger; single, regular patty; plain",prepared,110,piece,4,0,0,,Гамбургер,Гамбургер,Hamburger,Hamburger
+water,"Beverages, water, tap, drinking",drinks,250,glass,1,0,1,,Вода,Вода,Water,Voda
+water_mineral,"Beverages, water, bottled, non-carbonated, CALISTOGA",drinks,250,glass,1,0,1,,Вода мінеральна,Вода минеральная,Mineral water,Minerální voda
+coffee,"Beverages, coffee, brewed, prepared with tap water",drinks,250,cup,1,0,1,,Кава,Кофе,Coffee,Káva
+espresso,"Beverages, coffee, brewed, espresso, restaurant-prepared",drinks,30,cup,1,0,1,,Еспресо,Эспрессо,Espresso,Espresso
+tea_black,"Beverages, tea, black, brewed, prepared with tap water",drinks,250,cup,1,0,1,,Чай чорний,Чай чёрный,Black tea,Černý čaj
+tea_green,"Beverages, tea, green, brewed, regular",drinks,250,cup,1,0,1,,Чай зелений,Чай зелёный,Green tea,Zelený čaj
+cola,"Beverages, carbonated, cola, regular",drinks,330,bottle,4,0,1,all,Кола,Кола,Cola,Kola
+cola_zero,"Beverages, carbonated, low calorie, cola or pepper-type, with aspartame, contains caffeine",drinks,330,bottle,4,0,1,,Кола без цукру,Кола без сахара,Diet cola,Kola bez cukru
+energy_drink,"Beverages, Energy drink, RED BULL",drinks,250,bottle,4,0,1,all,Енергетик,Энергетик,Energy drink,Energetický nápoj
+juice_orange,"Orange juice, raw (Includes foods for USDA's Food Distribution Program)",drinks,250,glass,1,0,1,all,Сік апельсиновий,Сок апельсиновый,Orange juice,Pomerančový džus
+juice_apple,"Apple juice, canned or bottled, unsweetened, without added ascorbic acid",drinks,250,glass,1,0,1,all,Сік яблучний,Сок яблочный,Apple juice,Jablečný džus
+beer,"Alcoholic beverage, beer, regular, all",drinks,500,bottle,3,0,1,,Пиво,Пиво,Beer,Pivo
+wine_red,"Alcoholic beverage, wine, table, red",drinks,150,glass,3,0,1,,Вино червоне,Вино красное,Red wine,Červené víno
+wine_white,"Alcoholic beverage, wine, table, white",drinks,150,glass,3,0,1,,Вино біле,Вино белое,White wine,Bílé víno
+spirits,"Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 80 proof",drinks,40,glass,4,0,1,,Міцний алкоголь 40%,Крепкий алкоголь 40%,Spirits 40%,Lihovina 40 %

@@ -78,11 +78,18 @@ public struct LibraryUpdate: Codable, Sendable {
         /// Added to the product's aliases, never replacing them.
         public var aliases: String?
         public var tescoURL: String?
+        public var barcode: String?
+        public var fiberPer100: Double?
+        public var sugarsPer100: Double?
+        public var saturatedFatPer100: Double?
+        public var saltPer100: Double?
 
         public init(nameCZ: String, brand: String? = nil, measureDomain: MeasureDomain? = nil, packageSize: Double? = nil,
                     avgUnitWeightG: Double? = nil, priceCZK: Double? = nil, caloriesPer100: Double? = nil,
                     proteinPer100: Double? = nil, fatPer100: Double? = nil, carbsPer100: Double? = nil,
-                    category: String? = nil, aliases: String? = nil, tescoURL: String? = nil) {
+                    category: String? = nil, aliases: String? = nil, tescoURL: String? = nil, barcode: String? = nil,
+                    fiberPer100: Double? = nil, sugarsPer100: Double? = nil, saturatedFatPer100: Double? = nil,
+                    saltPer100: Double? = nil) {
             self.nameCZ = nameCZ
             self.brand = brand
             self.measureDomain = measureDomain
@@ -96,10 +103,15 @@ public struct LibraryUpdate: Codable, Sendable {
             self.category = category
             self.aliases = aliases
             self.tescoURL = tescoURL
+            self.barcode = barcode
+            self.fiberPer100 = fiberPer100
+            self.sugarsPer100 = sugarsPer100
+            self.saturatedFatPer100 = saturatedFatPer100
+            self.saltPer100 = saltPer100
         }
 
         enum CodingKeys: String, CodingKey {
-            case brand, category, aliases
+            case brand, category, aliases, barcode
             case nameCZ = "name_cz"
             case measureDomain = "measure_domain"
             case packageSize = "package_size"
@@ -110,6 +122,10 @@ public struct LibraryUpdate: Codable, Sendable {
             case fatPer100 = "fat_per_100"
             case carbsPer100 = "carbs_per_100"
             case tescoURL = "tesco_url"
+            case fiberPer100 = "fiber_per_100"
+            case sugarsPer100 = "sugars_per_100"
+            case saturatedFatPer100 = "saturated_fat_per_100"
+            case saltPer100 = "salt_per_100"
         }
     }
 
@@ -154,12 +170,15 @@ public struct LibraryUpdate: Codable, Sendable {
         public var title: String
         public var instructions: String?
         public var tags: String?
+        /// Portions one cooking gives (food diary).
+        public var servings: Double?
         public var ingredients: [IngredientEntry]
 
-        public init(title: String, instructions: String? = nil, tags: String? = nil, ingredients: [IngredientEntry] = []) {
+        public init(title: String, instructions: String? = nil, tags: String? = nil, servings: Double? = nil, ingredients: [IngredientEntry] = []) {
             self.title = title
             self.instructions = instructions
             self.tags = tags
+            self.servings = servings
             self.ingredients = ingredients
         }
 
@@ -168,6 +187,7 @@ public struct LibraryUpdate: Codable, Sendable {
             title = try c.decode(String.self, forKey: .title)
             instructions = try c.decodeIfPresent(String.self, forKey: .instructions)
             tags = try c.decodeIfPresent(String.self, forKey: .tags)
+            servings = try c.decodeIfPresent(Double.self, forKey: .servings)
             ingredients = try c.decodeIfPresent([IngredientEntry].self, forKey: .ingredients) ?? []
         }
     }
@@ -304,6 +324,11 @@ extension LibraryUpdate.ProductEntry {
         if let carbsPer100 { p.carbsPer100 = carbsPer100 }
         if let category = category?.trimmingCharacters(in: .whitespaces), !category.isEmpty { p.category = category }
         if let tescoURL = tescoURL?.trimmingCharacters(in: .whitespaces), !tescoURL.isEmpty { p.tescoURL = tescoURL }
+        if let barcode = barcode?.filter(\.isNumber), !barcode.isEmpty { p.barcode = barcode }
+        if let fiberPer100 { p.fiberPer100 = fiberPer100 }
+        if let sugarsPer100 { p.sugarsPer100 = sugarsPer100 }
+        if let saturatedFatPer100 { p.saturatedFatPer100 = saturatedFatPer100 }
+        if let saltPer100 { p.saltPer100 = saltPer100 }
         p.aliases = NameKey.union(p.aliases, aliases)
         p.archived = false
         return p
@@ -340,6 +365,7 @@ extension LibraryUpdate.RecipeEntry {
         if let tags = tags?.trimmingCharacters(in: .whitespaces), !tags.isEmpty, recipe.tags.trimmingCharacters(in: .whitespaces).isEmpty {
             recipe.tags = tags
         }
+        if let servings, servings > 0 { recipe.servings = servings }
         var outcome = Outcome(recipe: recipe)
         for item in ingredients {
             let name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)

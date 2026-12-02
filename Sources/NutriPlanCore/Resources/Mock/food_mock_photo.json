@@ -1,0 +1,47 @@
+{
+  "variants": [
+    {
+      "title": "Паста з томатним соусом і пармезаном",
+      "probability": 0.62,
+      "items": [
+        {"name": "Макарони варені", "base_key": "pasta_cooked", "grams": 280, "grams_min": 230, "grams_max": 330,
+         "per100": {"kcal": 158, "protein": 5.8, "fat": 0.9, "saturated_fat": 0.2, "carbs": 30.9, "sugars": 0.6, "added_sugars": 0, "fiber": 1.8, "salt": 0.0, "caffeine": 0, "alcohol": 0, "fluid": null},
+         "nova": 1, "fruit_veg": false, "drink": false},
+        {"name": "Томатний соус", "base_key": null, "grams": 120, "grams_min": 90, "grams_max": 160,
+         "per100": {"kcal": 60, "protein": 1.6, "fat": 2.5, "saturated_fat": 0.4, "carbs": 7.5, "sugars": 5.0, "added_sugars": 1.5, "fiber": 1.5, "salt": 0.9, "caffeine": 0, "alcohol": 0, "fluid": null},
+         "nova": 3, "fruit_veg": true, "drink": false},
+        {"name": "Пармезан", "base_key": "cheese_parmesan", "grams": 10, "grams_min": 5, "grams_max": 15,
+         "per100": {"kcal": 392, "protein": 35.8, "fat": 25.8, "saturated_fat": 16.4, "carbs": 3.2, "sugars": 0.8, "added_sugars": 0, "fiber": 0, "salt": 3.9, "caffeine": 0, "alcohol": 0, "fluid": null},
+         "nova": 3, "fruit_veg": false, "drink": false},
+        {"name": "Олія оливкова", "base_key": "oil_olive", "grams": 8, "grams_min": 3, "grams_max": 15,
+         "per100": {"kcal": 884, "protein": 0, "fat": 100, "saturated_fat": 13.8, "carbs": 0, "sugars": 0, "added_sugars": 0, "fiber": 0, "salt": 0, "caffeine": 0, "alcohol": 0, "fluid": null},
+         "nova": 2, "fruit_veg": false, "drink": false}
+      ]
+    },
+    {
+      "title": "Паста болоньєзе",
+      "probability": 0.25,
+      "items": [
+        {"name": "Макарони варені", "base_key": "pasta_cooked", "grams": 250, "grams_min": 200, "grams_max": 300,
+         "per100": {"kcal": 158, "protein": 5.8, "fat": 0.9, "saturated_fat": 0.2, "carbs": 30.9, "sugars": 0.6, "added_sugars": 0, "fiber": 1.8, "salt": 0.0, "caffeine": 0, "alcohol": 0, "fluid": null},
+         "nova": 1, "fruit_veg": false, "drink": false},
+        {"name": "Соус болоньєзе", "base_key": null, "grams": 150, "grams_min": 110, "grams_max": 200,
+         "per100": {"kcal": 120, "protein": 7.5, "fat": 7.0, "saturated_fat": 2.8, "carbs": 6.0, "sugars": 4.0, "added_sugars": 1.0, "fiber": 1.2, "salt": 0.8, "caffeine": 0, "alcohol": 0, "fluid": null},
+         "nova": 3, "fruit_veg": false, "drink": false}
+      ]
+    },
+    {
+      "title": "Паста з томатами без сиру",
+      "probability": 0.1,
+      "items": [
+        {"name": "Макарони варені", "base_key": "pasta_cooked", "grams": 280, "grams_min": 230, "grams_max": 330,
+         "per100": {"kcal": 158, "protein": 5.8, "fat": 0.9, "saturated_fat": 0.2, "carbs": 30.9, "sugars": 0.6, "added_sugars": 0, "fiber": 1.8, "salt": 0.0, "caffeine": 0, "alcohol": 0, "fluid": null},
+         "nova": 1, "fruit_veg": false, "drink": false},
+        {"name": "Томати тушковані", "base_key": null, "grams": 150, "grams_min": 100, "grams_max": 200,
+         "per100": {"kcal": 35, "protein": 1.2, "fat": 1.0, "saturated_fat": 0.1, "carbs": 5.5, "sugars": 3.5, "added_sugars": 0, "fiber": 1.4, "salt": 0.3, "caffeine": 0, "alcohol": 0, "fluid": null},
+         "nova": 1, "fruit_veg": true, "drink": false}
+      ]
+    }
+  ],
+  "questions": ["Скільки олії було в соусі?"]
+}

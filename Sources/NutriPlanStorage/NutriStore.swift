@@ -6,7 +6,7 @@ import NutriPlanCore
 /// The whole library is small (hundreds of products), so reads load it at once.
 public final class NutriStore: @unchecked Sendable {
     public static let fileName = "nutriplan.sqlite"
-    public static let schemaVersion = 1
+    public static let schemaVersion = 2
 
     public let database: SQLiteDatabase
     public let directory: URL
@@ -95,6 +95,58 @@ public final class NutriStore: @unchecked Sendable {
             PRAGMA user_version = 1;
             """)
         }
+        if version < 2 {
+            // Food diary, AI answer cache, extended product nutrition, recipe portions.
+            try database.execute("""
+            ALTER TABLE products ADD COLUMN barcode TEXT;
+            ALTER TABLE products ADD COLUMN fiber_per_100 REAL;
+            ALTER TABLE products ADD COLUMN sugars_per_100 REAL;
+            ALTER TABLE products ADD COLUMN saturated_fat_per_100 REAL;
+            ALTER TABLE products ADD COLUMN salt_per_100 REAL;
+            ALTER TABLE recipes ADD COLUMN servings REAL NOT NULL DEFAULT 1;
+            CREATE TABLE IF NOT EXISTS diary_entries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                eaten_at TEXT NOT NULL,
+                day TEXT NOT NULL,
+                meal TEXT NOT NULL,
+                title TEXT NOT NULL,
+                note TEXT,
+                recipe_id INTEGER REFERENCES recipes(id) ON DELETE SET NULL,
+                photo TEXT,
+                favorite INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS diary_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                entry_id INTEGER NOT NULL REFERENCES diary_entries(id) ON DELETE CASCADE,
+                position INTEGER NOT NULL DEFAULT 0,
+                name TEXT NOT NULL,
+                grams REAL NOT NULL,
+                per100 TEXT NOT NULL DEFAULT '{}',
+                nova INTEGER,
+                fruit_veg INTEGER NOT NULL DEFAULT 0,
+                drink INTEGER NOT NULL DEFAULT 0,
+                source TEXT NOT NULL,
+                food_key TEXT,
+                product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+                barcode TEXT
+            );
+            CREATE TABLE IF NOT EXISTS ai_cache (
+                key TEXT PRIMARY KEY,
+                kind TEXT NOT NULL,
+                model TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                answer TEXT NOT NULL,
+                input_tokens INTEGER NOT NULL DEFAULT 0,
+                output_tokens INTEGER NOT NULL DEFAULT 0,
+                cost_usd REAL NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_diary_entries_day ON diary_entries(day);
+            CREATE INDEX IF NOT EXISTS idx_diary_items_entry ON diary_items(entry_id);
+            CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode);
+            PRAGMA user_version = 2;
+            """)
+        }
     }
 
     // MARK: Loading
@@ -103,14 +155,15 @@ public final class NutriStore: @unchecked Sendable {
         let products = try database.query("""
             SELECT id, name_cz, brand, measure_domain, package_size, avg_unit_weight_g, price_czk,
                    calories_per_100, protein_per_100, fat_per_100, carbs_per_100, category, aliases,
-                   tesco_url, archived, updated_at
+                   tesco_url, archived, updated_at, barcode, fiber_per_100, sugars_per_100, saturated_fat_per_100, salt_per_100
             FROM products ORDER BY name_cz COLLATE NOCASE
             """).map { r in
             Product(id: int(r[0]), nameCZ: r[1] ?? "", brand: r[2], measureDomain: MeasureDomain(rawValue: r[3] ?? "") ?? .weight,
                     packageSize: double(r[4]) ?? 1, avgUnitWeightG: double(r[5]), priceCZK: double(r[6]),
                     caloriesPer100: double(r[7]), proteinPer100: double(r[8]), fatPer100: double(r[9]),
                     carbsPer100: double(r[10]), category: r[11], aliases: r[12], tescoURL: r[13],
-                    archived: r[14] == "1", updatedAt: date(r[15]))
+                    archived: r[14] == "1", updatedAt: date(r[15]), barcode: r[16], fiberPer100: double(r[17]),
+                    sugarsPer100: double(r[18]), saturatedFatPer100: double(r[19]), saltPer100: double(r[20]))
         }
 
         var ingredients: [Int64: [RecipeIngredient]] = [:]
@@ -119,9 +172,9 @@ public final class NutriStore: @unchecked Sendable {
                                         nameRaw: r[3] ?? "", quantity: double(r[4]) ?? 0, unitNote: r[5], position: Int(r[6] ?? "0") ?? 0)
             ingredients[item.recipeID, default: []].append(item)
         }
-        let recipes = try database.query("SELECT id, title, instructions, tags, archived, created_at FROM recipes ORDER BY title COLLATE NOCASE").map { r in
+        let recipes = try database.query("SELECT id, title, instructions, tags, archived, created_at, servings FROM recipes ORDER BY title COLLATE NOCASE").map { r in
             Recipe(id: int(r[0]), title: r[1] ?? "", instructions: r[2] ?? "", tags: r[3] ?? "", archived: r[4] == "1",
-                   createdAt: date(r[5]), ingredients: ingredients[int(r[0])] ?? [])
+                   createdAt: date(r[5]), ingredients: ingredients[int(r[0])] ?? [], servings: double(r[6]) ?? 1)
         }
 
         var dishes: [Int64: [PlannedDish]] = [:]
@@ -163,19 +216,22 @@ public final class NutriStore: @unchecked Sendable {
         let values: [Any?] = [p.nameCZ, nonEmpty(p.brand), p.measureDomain.rawValue, p.packageSize,
                               p.measureDomain == .count ? p.avgUnitWeightG : nil, p.priceCZK, p.caloriesPer100,
                               p.proteinPer100, p.fatPer100, p.carbsPer100, nonEmpty(p.category), nonEmpty(p.aliases),
-                              nonEmpty(p.tescoURL), p.archived, Self.string(Date())]
+                              nonEmpty(p.tescoURL), p.archived, Self.string(Date()), nonEmpty(p.barcode), p.fiberPer100,
+                              p.sugarsPer100, p.saturatedFatPer100, p.saltPer100]
         if p.id == 0 {
             try tx.run("""
                 INSERT INTO products (name_cz, brand, measure_domain, package_size, avg_unit_weight_g, price_czk,
-                    calories_per_100, protein_per_100, fat_per_100, carbs_per_100, category, aliases, tesco_url, archived, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    calories_per_100, protein_per_100, fat_per_100, carbs_per_100, category, aliases, tesco_url, archived, updated_at,
+                    barcode, fiber_per_100, sugars_per_100, saturated_fat_per_100, salt_per_100)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, values)
             return tx.lastInsertID
         }
         try tx.run("""
             UPDATE products SET name_cz = ?, brand = ?, measure_domain = ?, package_size = ?, avg_unit_weight_g = ?,
                 price_czk = ?, calories_per_100 = ?, protein_per_100 = ?, fat_per_100 = ?, carbs_per_100 = ?,
-                category = ?, aliases = ?, tesco_url = ?, archived = ?, updated_at = ?
+                category = ?, aliases = ?, tesco_url = ?, archived = ?, updated_at = ?,
+                barcode = ?, fiber_per_100 = ?, sugars_per_100 = ?, saturated_fat_per_100 = ?, salt_per_100 = ?
             WHERE id = ?
             """, values + [p.id])
         return p.id
@@ -240,12 +296,12 @@ public final class NutriStore: @unchecked Sendable {
     private func save(_ recipe: Recipe, in tx: SQLiteDatabase.Transaction) throws -> Int64 {
         var id = recipe.id
         if id == 0 {
-            try tx.run("INSERT INTO recipes (title, instructions, tags, archived, created_at) VALUES (?, ?, ?, ?, ?)",
-                       [recipe.title, recipe.instructions, recipe.tags, recipe.archived, Self.string(recipe.createdAt)])
+            try tx.run("INSERT INTO recipes (title, instructions, tags, archived, created_at, servings) VALUES (?, ?, ?, ?, ?, ?)",
+                       [recipe.title, recipe.instructions, recipe.tags, recipe.archived, Self.string(recipe.createdAt), recipe.servings])
             id = tx.lastInsertID
         } else {
-            try tx.run("UPDATE recipes SET title = ?, instructions = ?, tags = ?, archived = ? WHERE id = ?",
-                       [recipe.title, recipe.instructions, recipe.tags, recipe.archived, id])
+            try tx.run("UPDATE recipes SET title = ?, instructions = ?, tags = ?, archived = ?, servings = ? WHERE id = ?",
+                       [recipe.title, recipe.instructions, recipe.tags, recipe.archived, recipe.servings, id])
             try tx.run("DELETE FROM recipe_ingredients WHERE recipe_id = ?", [id])
         }
         for (index, item) in recipe.ingredients.enumerated() {
@@ -360,16 +416,18 @@ public final class NutriStore: @unchecked Sendable {
             for p in library.products {
                 try tx.run("""
                     INSERT INTO products (id, name_cz, brand, measure_domain, package_size, avg_unit_weight_g, price_czk,
-                        calories_per_100, protein_per_100, fat_per_100, carbs_per_100, category, aliases, tesco_url, archived, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        calories_per_100, protein_per_100, fat_per_100, carbs_per_100, category, aliases, tesco_url, archived, updated_at,
+                        barcode, fiber_per_100, sugars_per_100, saturated_fat_per_100, salt_per_100)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, [p.id, p.nameCZ, nonEmpty(p.brand), p.measureDomain.rawValue, max(p.packageSize, 0.001), p.avgUnitWeightG,
                           p.priceCZK, p.caloriesPer100, p.proteinPer100, p.fatPer100, p.carbsPer100, nonEmpty(p.category),
-                          nonEmpty(p.aliases), nonEmpty(p.tescoURL), p.archived, Self.string(p.updatedAt)])
+                          nonEmpty(p.aliases), nonEmpty(p.tescoURL), p.archived, Self.string(p.updatedAt), nonEmpty(p.barcode),
+                          p.fiberPer100, p.sugarsPer100, p.saturatedFatPer100, p.saltPer100])
             }
             let productIDs = Set(library.products.map(\.id))
             for r in library.recipes {
-                try tx.run("INSERT INTO recipes (id, title, instructions, tags, archived, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                           [r.id, r.title, r.instructions, r.tags, r.archived, Self.string(r.createdAt)])
+                try tx.run("INSERT INTO recipes (id, title, instructions, tags, archived, created_at, servings) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                           [r.id, r.title, r.instructions, r.tags, r.archived, Self.string(r.createdAt), r.servings])
                 for (index, item) in r.ingredients.enumerated() {
                     try tx.run("""
                         INSERT INTO recipe_ingredients (recipe_id, product_id, ingredient_name_raw, quantity, unit_note, position)
@@ -422,13 +480,13 @@ public final class NutriStore: @unchecked Sendable {
 
     static func string(_ date: Date) -> String { formatter.string(from: date) }
 
-    private func date(_ text: String?) -> Date {
+    func date(_ text: String?) -> Date {
         text.flatMap { Self.formatter.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) } ?? Date()
     }
 
-    private func int(_ text: String?) -> Int64 { Int64(text ?? "") ?? 0 }
-    private func double(_ text: String?) -> Double? { text.flatMap(Double.init) }
-    private func nonEmpty(_ text: String?) -> String? {
+    func int(_ text: String?) -> Int64 { Int64(text ?? "") ?? 0 }
+    func double(_ text: String?) -> Double? { text.flatMap(Double.init) }
+    func nonEmpty(_ text: String?) -> String? {
         guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
         return text
     }
@@ -468,21 +526,21 @@ public struct BackupManager: Sendable {
 
     /// Writes today's automatic backup unless it exists (or always with `force`).
     @discardableResult
-    public func writeDaily(_ library: Library, date: Date = Date(), force: Bool = false) throws -> URL? {
+    public func writeDaily(_ library: Library, diary: [DiaryEntry] = [], date: Date = Date(), force: Bool = false) throws -> URL? {
         let url = directory.appendingPathComponent(Self.dayName(date))
         if !force, FileManager.default.fileExists(atPath: url.path) { return nil }
-        return try write(library, to: url)
+        return try write(library, diary: diary, to: url)
     }
 
     /// Writes a backup file with the given name (e.g. before replacing data on import).
     @discardableResult
-    public func write(_ library: Library, name: String) throws -> URL {
-        try write(library, to: directory.appendingPathComponent(name))
+    public func write(_ library: Library, diary: [DiaryEntry] = [], name: String) throws -> URL {
+        try write(library, diary: diary, to: directory.appendingPathComponent(name))
     }
 
-    private func write(_ library: Library, to url: URL) throws -> URL {
+    private func write(_ library: Library, diary: [DiaryEntry], to url: URL) throws -> URL {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try Backup(library: library).encoded().write(to: url, options: .atomic)
+        try Backup(library: library, diary: diary).encoded().write(to: url, options: .atomic)
         prune()
         return url
     }

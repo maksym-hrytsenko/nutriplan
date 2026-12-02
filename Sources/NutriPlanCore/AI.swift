@@ -62,15 +62,17 @@ public enum ClaudeAPI {
     }
 
     /// The request body: no sampling parameters (`temperature`/`top_p`/`top_k` are rejected
-    /// on this API version), adaptive thinking by default, fallback on refusals.
+    /// on this API version), adaptive thinking by default, fallback on refusals where the model
+    /// has one (Haiku 5.5 has none).
     public static func body(model: String, system: String, content: [[String: Any]]) -> [String: Any] {
-        [
+        var body: [String: Any] = [
             "model": model,
             "max_tokens": maxTokens,
             "system": system,
-            "fallbacks": "default",
             "messages": [["role": "user", "content": content]],
         ]
+        if ClaudeModel(rawValue: model)?.supportsServerFallback ?? true { body["fallbacks"] = "default" }
+        return body
     }
 
     public static func request(apiKey: String, body: [String: Any]) throws -> URLRequest {
@@ -78,7 +80,7 @@ public enum ClaudeAPI {
         request.httpMethod = "POST"
         request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
         request.setValue(version, forHTTPHeaderField: "anthropic-version")
-        request.setValue(fallbackBeta, forHTTPHeaderField: "anthropic-beta")
+        if body["fallbacks"] != nil { request.setValue(fallbackBeta, forHTTPHeaderField: "anthropic-beta") }
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
         return request

@@ -1,0 +1,352 @@
+import Foundation
+import Testing
+@testable import NutriPlanCore
+
+struct FoodBaseTests {
+    @Test func baseIsCompleteAndTranslated() throws {
+        let foods = FoodBase.foods
+        #expect(foods.count >= 100)
+        #expect(Set(foods.map(\.key)).count == foods.count)
+        for food in foods {
+            #expect(food.per100[.kcal] != nil, "\(food.key) has no energy")
+            #expect(["uk", "ru", "en", "cs"].allSatisfy { !(food.names[$0] ?? "").isEmpty }, "\(food.key) misses a name")
+            #expect((1...4).contains(food.nova))
+            #expect(food.portionGrams > 0)
+            if food.drink { #expect((food.per100[.fluid] ?? 0) > 60, "\(food.key) has no fluid") }
+        }
+        let coffee = try #require(FoodBase.food("coffee"))
+        #expect(coffee.per100[.caffeine] == 40)
+        #expect(FoodBase.food("cola")?.per100[.addedSugars] == FoodBase.food("cola")?.per100[.sugars])
+        #expect(FoodBase.food("apple")?.per100[.addedSugars] == 0)
+        #expect(FoodBase.food("beer").map { $0.per100[.alcohol] ?? 0 } ?? 0 > 3)
+        #expect(FoodBase.source.contains("USDA"))
+    }
+
+    @Test func searchFindsFoodsInEveryLanguage() {
+        #expect(FoodBase.search("яблуко").first?.key == "apple")
+        #expect(FoodBase.search("jablko").first?.key == "apple")
+        #expect(FoodBase.search("гречка").first?.key == "buckwheat_cooked")
+        #expect(FoodBase.bestMatch("хліба")?.group == "grains")
+        #expect(FoodBase.bestMatch("зовсім невідома штука") == nil)
+        #expect(FoodBase.bestMatch("яйця")?.group == "eggs")
+        #expect(FoodBase.sameWord("молока", "молоко"))
+        #expect(!FoodBase.sameWord("гречка", "греческий"))
+    }
+}
+
+struct NutrientsAndTargetsTests {
+    @Test func unknownIsNotZero() throws {
+        var a = Nutrients([.kcal: 100, .salt: 1])
+        let b = Nutrients([.kcal: 50, .fiber: 3])
+        let sum = a + b
+        #expect(sum[.kcal] == 150)
+        #expect(sum[.salt] == 1)
+        #expect(sum[.fiber] == 3)
+        #expect(sum[.sugars] == nil)
+        a[.kcal] = -5
+        #expect(a[.kcal] == 0)
+        let decoded = Nutrients(jsonString: sum.jsonString)
+        #expect(decoded == sum)
+        #expect(Nutrients([.kcal: 200]).scaled(0.5)[.kcal] == 100)
+    }
+
+    private var june2026: Date { DateComponents(calendar: .current, year: 2026, month: 6, day: 1).date! }
+
+    @Test func energyFollowsMifflinAndNeverGoesTooLow() {
+        let man = NutritionProfile(sex: .male, birthYear: 1996, heightCm: 180, weightKg: 80, activity: .light, goal: .maintain, isSet: true)
+        #expect(abs(man.restingEnergy(on: june2026) - 1780) < 0.01)
+        #expect(abs(Targets.energy(man, on: june2026).goal - 2848) < 0.01)
+        var losing = man
+        losing.goal = .lose
+        #expect(abs(Targets.energy(losing, on: june2026).goal - (2848 - 427.2)) < 0.01)
+        var gaining = man
+        gaining.goal = .gain
+        #expect(abs(Targets.energy(gaining, on: june2026).goal - (2848 + 284.8)) < 0.01)
+        // A small, older, sedentary woman aiming to lose: the floor of 1200 kcal holds.
+        let small = NutritionProfile(sex: .female, birthYear: 1966, heightCm: 150, weightKg: 40, activity: .sedentary, goal: .lose)
+        #expect(Targets.energy(small, on: june2026).goal == 1200)
+    }
+
+    @Test func referencesComeFromTheGuidelines() throws {
+        let young = NutritionProfile(sex: .female, birthYear: 2004, heightCm: 165, weightKg: 60)
+        let t = Targets.all(young, on: june2026)
+        #expect(t[.salt]?.high == 5)
+        #expect(t[.fiber]?.low == 25)
+        #expect(t[.iron]?.low == 16)
+        #expect(t[.calcium]?.low == 1000)
+        #expect(t[.caffeine]?.high == 400)
+        #expect(t[.fruitVeg]?.low == 400)
+        #expect(t[.fluid]?.reference == 1600)
+        #expect(abs((t[.protein]?.low ?? 0) - 0.83 * 60) < 0.001)
+        let kcal = try #require(t[.kcal]?.reference)
+        #expect(abs((t[.saturatedFat]?.high ?? 0) - kcal * 0.1 / 9) < 0.001)
+        #expect(abs((t[.sugars]?.high ?? 0) - kcal * 0.1 / 4) < 0.001)
+    }
+}
+
+struct DiaryRulesTests {
+    private let targets = Targets.all(NutritionProfile(sex: .male, birthYear: 1990, heightCm: 180, weightKg: 75, activity: .light))
+
+    private func entry(_ items: [DiaryItem], meal: Meal = .lunch) -> DiaryEntry {
+        DiaryEntry(eatenAt: Date(), meal: meal, title: "x", items: items)
+    }
+
+    @Test func totalsKeepTrackOfMissingData() throws {
+        let soup = DiaryItem(name: "soup", grams: 300, per100: Nutrients([.kcal: 50, .salt: 1]), nova: 3, fruitVeg: true, source: .photo)
+        let bread = DiaryItem(name: "bread", grams: 100, per100: FoodBase.food("bread_white")!.per100, nova: 3, source: .database)
+        let water = FoodBase.food("water")!.item(grams: 500)
+        let totals = DiaryRules.totals(of: [entry([soup, bread]), entry([water], meal: .drinks)], day: Date())
+        #expect(totals.entryCount == 2)
+        #expect(totals.foodEntryCount == 1)
+        let expectedSalt = 3 + (bread.nutrients[.salt] ?? 0) + (water.nutrients[.salt] ?? 0)
+        #expect(abs((totals.value(.salt) ?? 0) - expectedSalt) < 0.001)
+        #expect(totals.isPartial(.fiber))   // the soup has no fibre value
+        #expect(totals.value(.fruitVeg) == 300)
+        #expect((totals.value(.fluid) ?? 0) > 490)
+        #expect(totals.value(.alcohol) == 0)
+        #expect(totals.value(.ultraProcessed) == 0)
+        let gauges = DiaryRules.gauges(totals, targets: targets)
+        #expect(gauges.first { $0.metric == .salt }?.zone == .normal)
+    }
+
+    @Test func zonesAndHints() {
+        let salty = DiaryItem(name: "chips", grams: 300, per100: Nutrients([.kcal: 536, .salt: 2, .addedSugars: 0, .fiber: 4]), nova: 4)
+        let totals = DiaryRules.totals(of: [entry([salty])], day: Date())
+        let gauges = DiaryRules.gauges(totals, targets: targets)
+        #expect(gauges.first { $0.metric == .salt }?.zone == .high)
+        #expect(gauges.first { $0.metric == .fiber }?.zone == .low)
+        let during = DiaryRules.suggestions(gauges, dayIsOver: false)
+        #expect(during.first?.metric == .salt)
+        #expect(!during.contains { $0.metric == .fiber })     // "too little" waits for the end of the day
+        #expect(during.contains { $0.metric == .fluid })      // except drinks
+        let evening = DiaryRules.suggestions(gauges, dayIsOver: true, limit: 10)
+        #expect(evening.contains { $0.metric == .fiber })
+        #expect(evening.allSatisfy { !L($0.key).isEmpty && L($0.key) != $0.key })
+    }
+
+    @Test func qualityIndexRewardsABalancedDay() throws {
+        let kcal = try #require(targets[.kcal]?.reference)
+        // One balanced "day" item scaled to the energy goal.
+        let balanced = DiaryItem(name: "balanced", grams: 100, per100: Nutrients([
+            .kcal: kcal, .protein: 100, .saturatedFat: kcal * 0.07 / 9, .addedSugars: kcal * 0.03 / 4, .salt: 4, .fiber: 30,
+        ]), nova: 1, fruitVeg: false)
+        let veg = DiaryItem(name: "veg", grams: 450, per100: Nutrients([.kcal: 0]), nova: 1, fruitVeg: true)
+        let water = FoodBase.food("water")!.item(grams: 2500)
+        let good = DiaryRules.totals(of: [entry([balanced, veg]), entry([water], meal: .drinks)], day: Date())
+        let goodIndex = DiaryRules.qualityIndex(good, targets: targets)
+        #expect(goodIndex.score == 100)
+        #expect(goodIndex.components.count == QualityIndex.maxComponents)
+
+        let junk = DiaryItem(name: "junk", grams: 100, per100: Nutrients([
+            .kcal: kcal * 1.4, .protein: 20, .saturatedFat: kcal * 0.2 / 9, .addedSugars: kcal * 0.2 / 4, .salt: 11, .fiber: 5, .alcohol: 40,
+        ]), nova: 4)
+        let bad = DiaryRules.totals(of: [entry([junk])], day: Date())
+        let badScore = try #require(DiaryRules.qualityIndex(bad, targets: targets).score)
+        #expect(badScore < 20)
+        #expect(DiaryRules.qualityIndex(DayTotals(day: Date()), targets: targets).score == nil)
+        // During the day only the limits count: an unfinished day is not punished for what is still to come.
+        let morning = DiaryRules.qualityIndex(DiaryRules.totals(of: [entry([balanced])], day: Date()), targets: targets, dayIsOver: false)
+        #expect(Set(morning.components.map(\.metric)) == [.saturatedFat, .sugars, .salt, .ultraProcessed, .alcohol])
+        #expect(morning.score == 100)
+        #expect(DiaryRules.averageScore([good, bad, DayTotals(day: Date())], targets: targets) == (100 + badScore + 1) / 2)
+    }
+
+    @Test func recipePortionsUseLinkedProducts() throws {
+        let eggs = Product(id: 1, nameCZ: "Vejce M", measureDomain: .count, packageSize: 10, avgUnitWeightG: 55, priceCZK: 69,
+                           caloriesPer100: 143, proteinPer100: 13, fatPer100: 10, carbsPer100: 1)
+        let recipe = Recipe(id: 5, title: "Омлет", ingredients: [
+            RecipeIngredient(productID: 1, nameRaw: "яйця", quantity: 8),
+            RecipeIngredient(nameRaw: "сіль", quantity: 2),
+        ], servings: 4)
+        let items = DiaryRules.recipeItems(recipe, products: [1: eggs], portions: 1)
+        #expect(items.count == 1)
+        #expect(items[0].grams == 110)
+        #expect(items[0].source == .recipe)
+        #expect(abs((DiaryRules.portionKcal(recipe, products: [1: eggs]) ?? 0) - 157.3) < 0.001)
+        #expect(abs((DiaryRules.portionCost(recipe, products: [1: eggs]) ?? 0) - 13.8) < 0.001)
+    }
+
+    @Test func entriesRoundTripInBackups() throws {
+        let item = FoodBase.food("apple")!.item()
+        let entry = DiaryEntry(id: 3, eatenAt: Date(timeIntervalSince1970: 1_800_000_000), meal: .snack, title: "Яблуко", note: "зелене",
+                               items: [item], favorite: true, createdAt: Date(timeIntervalSince1970: 1_800_000_100))
+        let backup = Backup(library: Library(), diary: [entry])
+        let decoded = try Backup.decode(try backup.encoded())
+        #expect(decoded.diary == [entry])
+        let old = try JSONSerialization.data(withJSONObject: ["format": "nutriplan-backup", "version": 1, "exported_at": "2026-11-01T10:00:00Z",
+                                                              "library": ["products": [], "recipes": [], "orders": [], "analyses": []]])
+        #expect(try Backup.decode(old).diary == nil)
+        #expect(entry.accuracy == .database)
+        #expect(entry.repeated(at: Date(), meal: .lunch).id == 0)
+    }
+}
+
+struct FoodAITests {
+    private func json(_ body: [String: Any]) throws -> [String: Any] {
+        let request = try ClaudeAPI.request(apiKey: "test-key", body: body)
+        return try #require(try JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any])
+    }
+
+    @Test func requestsAreCheapAndCacheable() throws {
+        let haiku = FoodAI.body(model: .haiku55, imageJPEG: nil, text: "два яйця", language: "uk")
+        let request = try ClaudeAPI.request(apiKey: "test-key", body: haiku)
+        #expect(request.value(forHTTPHeaderField: "anthropic-version") == "2026-10-21")
+        #expect(request.value(forHTTPHeaderField: "anthropic-beta") == nil)   // Haiku 5.5 has no server-side fallback
+        let body = try json(haiku)
+        #expect(body["model"] as? String == "claude-haiku-5-5")
+        #expect(body["fallbacks"] == nil)
+        for key in ["temperature", "top_p", "top_k"] { #expect(body[key] == nil) }
+        let config = try #require(body["output_config"] as? [String: Any])
+        #expect(config["effort"] as? String == "low")
+        #expect((config["format"] as? [String: Any])?["type"] as? String == "json_schema")
+        let system = try #require(body["system"] as? String)
+        #expect(system.contains("pasta_cooked"))
+        #expect(!(String(decoding: request.httpBody ?? Data(), as: UTF8.self)).contains("cache_control"))
+        let user = try #require(((body["messages"] as? [[String: Any]])?.first?["content"] as? [[String: Any]])?.last?["text"] as? String)
+        #expect(user.contains("два яйця"))
+
+        let opus = try json(FoodAI.body(model: .opus55, imageJPEG: Data([0xFF, 0xD8]), text: nil, language: "en"))
+        #expect(opus["fallbacks"] as? String == "default")
+        #expect((opus["output_config"] as? [String: Any])?["effort"] as? String == "medium")
+        let content = try #require((opus["messages"] as? [[String: Any]])?.first?["content"] as? [[String: Any]])
+        #expect(content.first?["type"] as? String == "image")
+    }
+
+    @Test func schemaIsClosedEverywhere() {
+        func check(_ node: Any) {
+            guard let object = node as? [String: Any] else {
+                (node as? [Any])?.forEach(check)
+                return
+            }
+            if object["type"] as? String == "object" {
+                #expect(object["additionalProperties"] as? Bool == false)
+                let properties = Set((object["properties"] as? [String: Any] ?? [:]).keys)
+                #expect(Set(object["required"] as? [String] ?? []) == properties)
+            }
+            object.values.forEach(check)
+        }
+        check(FoodAI.schema)
+    }
+
+    @Test func parsesVariantsAndUsesTheBase() throws {
+        let estimate = try FoodAI.parseAnswer(FoodAI.mockAnswer(photo: true), source: .photo)
+        #expect(estimate.variants.count == 3)
+        #expect(estimate.variants.map(\.probability) == estimate.variants.map(\.probability).sorted(by: >))
+        #expect(estimate.questions.count == 1)
+        let top = try #require(estimate.variants.first)
+        let pasta = try #require(top.items.first)
+        #expect(pasta.item.foodKey == "pasta_cooked")
+        #expect(pasta.item.per100 == FoodBase.food("pasta_cooked")!.per100)   // database values, estimated weight
+        #expect(pasta.item.source == .photo)
+        #expect(top.kcalRange.lowerBound < top.kcal && top.kcal < top.kcalRange.upperBound)
+        let sauce = try #require(top.items.first { $0.item.foodKey == nil })
+        #expect(sauce.item.per100[.salt] == 0.9)
+        #expect(sauce.item.per100[.fluid] == nil)
+        #expect(!estimate.isUncertain)
+
+        let text = try FoodAI.parseAnswer(FoodAI.mockAnswer(photo: false), source: .text)
+        #expect(text.variants.first?.items.count == 5)
+        #expect(text.variants.first?.items.contains { $0.item.drink && ($0.item.per100[.caffeine] ?? 0) > 0 } == true)
+    }
+
+    @Test func normalizesAndRejectsBadAnswers() throws {
+        let answer = """
+        Here you go: {"variants": [
+          {"title": "A", "probability": 0.9, "items": [{"name": "x", "base_key": "nope", "grams": 100, "grams_min": 150, "grams_max": 50,
+            "per100": {"kcal": 100}, "nova": 9, "fruit_veg": false, "drink": false}]},
+          {"title": "B", "probability": 0.6, "items": [{"name": "y", "base_key": null, "grams": 0, "per100": {}}]},
+          {"title": "", "probability": 0.6, "items": [{"name": "z", "grams": 50, "per100": {"kcal": null}}]}
+        ], "questions": ["", "Q?"]}
+        """
+        let estimate = try FoodAI.parseAnswer(answer, source: .text)
+        #expect(estimate.variants.count == 2)                       // B has no usable item
+        #expect(abs(estimate.variants.reduce(0) { $0 + $1.probability } - 1) < 1e-9)
+        #expect(estimate.variants[0].items[0].item.nova == 4)
+        #expect(estimate.variants[0].items[0].gramsMin == 100)
+        #expect(estimate.variants[1].title == "z")
+        #expect(estimate.variants[1].items[0].item.per100[.kcal] == nil)
+        #expect(estimate.questions == ["Q?"])
+        #expect(throws: ClaudeAPI.APIError.badJSON) { try FoodAI.parseAnswer("no json", source: .text) }
+        #expect(try FoodAI.parseAnswer(#"{"variants": [], "questions": ["Що це?"]}"#, source: .photo).isUncertain)
+    }
+
+    @Test func responsesUsageAndCost() throws {
+        let answer = FoodAI.mockAnswer(photo: false)
+        let data = try JSONSerialization.data(withJSONObject: [
+            "stop_reason": "end_turn",
+            "content": [["type": "thinking", "thinking": ""], ["type": "text", "text": answer]],
+            "usage": ["input_tokens": 1000, "output_tokens": 500, "cache_read_input_tokens": 3000, "cache_creation_input_tokens": 0],
+        ])
+        let result = try FoodAI.parseResponse(status: 200, data: data, source: .text)
+        #expect(result.usage == TokenUsage(input: 1000, output: 500, cacheRead: 3000))
+        #expect(abs(result.usage.cost(.haiku55) - (1000 * 0.1 + 500 * 0.5 + 3000 * 0.01) / 1_000_000) < 1e-12)
+        #expect(abs(result.usage.cost(.opus55) - (1000 * 4 + 500 * 20 + 3000 * 0.2) / 1_000_000) < 1e-12)
+        let refusal = try JSONSerialization.data(withJSONObject: ["stop_reason": "refusal", "content": []])
+        #expect(throws: ClaudeAPI.APIError.refusal) { try FoodAI.parseResponse(status: 200, data: refusal, source: .text) }
+    }
+
+    @Test func cacheKeysDependOnModelAndInput() {
+        let a = FoodAI.cacheKey(model: .haiku55, imageJPEG: nil, text: "Два яйця ")
+        #expect(a == FoodAI.cacheKey(model: .haiku55, imageJPEG: nil, text: "два яйця"))
+        #expect(a != FoodAI.cacheKey(model: .opus55, imageJPEG: nil, text: "два яйця"))
+        #expect(a != FoodAI.cacheKey(model: .haiku55, imageJPEG: Data([1]), text: "два яйця"))
+        #expect(a.count == 64)
+    }
+}
+
+struct FoodTextParserTests {
+    @Test func parsesEverydayDescriptions() throws {
+        let items = FoodTextParser.parse("дві скибки хліба, сир 30г, огірок, чай із цукром")
+        #expect(items.count == 4)
+        #expect(items[0].foodKey == "bread_white")
+        #expect(items[0].grams == 60)
+        #expect(items[1].grams == 30)
+        #expect(items[1].foodKey != nil)
+        #expect(items[2].foodKey == "cucumber")
+        #expect(items[2].grams == 150)
+        #expect(items[3].foodKey == "tea_black")
+        #expect(items[3].drink)
+        #expect(items.allSatisfy { $0.source == .text })
+    }
+
+    @Test func unitsAndUnknownFoods() {
+        let items = FoodTextParser.parse("склянка молока; 1,5 кг кавуна\nщось дивне 200 г")
+        #expect(items.count == 3)
+        #expect(items[0].foodKey?.hasPrefix("milk") == true)
+        #expect(items[0].grams == 250)
+        #expect(items[1].foodKey == "watermelon")
+        #expect(items[1].grams == 1500)
+        #expect(items[2].foodKey == nil)
+        #expect(items[2].grams == 200)
+        #expect(items[2].per100.isEmpty)
+        #expect(items[2].source == .manual)
+        #expect(FoodTextParser.parse("  ,  ").isEmpty)
+    }
+}
+
+struct OpenFoodFactsTests {
+    @Test func readsLabelData() throws {
+        let data = try JSONSerialization.data(withJSONObject: [
+            "product": [
+                "product_name": "Kofola Original", "product_name_cs": "Kofola Original", "brands": "Kofola, Santa",
+                "serving_quantity": 500, "product_quantity": "2000", "nova_group": 4,
+                "categories_tags": ["en:beverages", "en:sodas"],
+                "nutriments": ["energy-kcal_100g": 33, "carbohydrates_100g": 8.2, "sugars_100g": 8.2, "salt_100g": 0.02,
+                               "caffeine_100g": 0.008, "potassium_100g": 0.01],
+            ],
+        ])
+        let item = try #require(OpenFoodFacts.parse(data, barcode: "8593868001214"))
+        #expect(item.name == "Kofola Original (Kofola)")
+        #expect(item.grams == 500)
+        #expect(item.drink)
+        #expect(item.nova == 4)
+        #expect(item.source == .label)
+        #expect(abs((item.per100[.caffeine] ?? 0) - 8) < 0.001)
+        #expect(abs((item.per100[.potassium] ?? 0) - 10) < 0.001)
+        #expect(abs((item.per100[.fluid] ?? 0) - 91.8) < 0.001)
+        #expect(item.barcode == "8593868001214")
+        #expect(OpenFoodFacts.parse(Data(#"{"status": "failure"}"#.utf8), barcode: "1") == nil)
+        #expect(OpenFoodFacts.url(barcode: "123") == nil)
+        #expect(OpenFoodFacts.request(barcode: "8593868001214")?.value(forHTTPHeaderField: "User-Agent") == OpenFoodFacts.userAgent)
+    }
+}

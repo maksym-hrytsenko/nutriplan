@@ -162,6 +162,78 @@ struct NutriStoreTests {
         #expect(!update.applied(to: library).summary.hasChanges)
     }
 
+    @Test func schemaIsVersion2WithDiaryFields() throws {
+        let store = try makeStore()
+        #expect(try store.database.query("PRAGMA user_version").first?.first ?? nil == "2")
+        let id = try store.save(Product(nameCZ: "Kofola", packageSize: 2000, caloriesPer100: 33, barcode: "8593868001214",
+                                        fiberPer100: 0, sugarsPer100: 8.2, saturatedFatPer100: 0, saltPer100: 0.02))
+        let recipeID = try store.save(Recipe(title: "Гуляш", ingredients: [], servings: 4))
+        let library = try store.load()
+        let product = try #require(library.product(id))
+        #expect(product.barcode == "8593868001214")
+        #expect(product.sugarsPer100 == 8.2)
+        #expect(product.saltPer100 == 0.02)
+        #expect(library.recipe(recipeID)?.servings == 4)
+        // The same fields survive a full replace (restore from a backup).
+        try store.replaceAll(with: library)
+        #expect(try store.load().product(id)?.barcode == "8593868001214")
+        #expect(try store.load().recipe(recipeID)?.servings == 4)
+    }
+
+    @Test func diaryRecordsByDayFavouritesAndRecent() throws {
+        let store = try makeStore()
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
+        let apple = FoodBase.food("apple")!.item()
+        let water = FoodBase.food("water")!.item(grams: 500)
+        let breakfast = try store.save(DiaryEntry(eatenAt: today.addingTimeInterval(8 * 3600), meal: .breakfast, title: "Яблуко", note: "зелене", items: [apple]))
+        _ = try store.save(DiaryEntry(eatenAt: today.addingTimeInterval(9 * 3600), meal: .drinks, title: "Вода", items: [water]))
+        _ = try store.save(DiaryEntry(eatenAt: yesterday.addingTimeInterval(12 * 3600), meal: .lunch, title: "яблуко", items: [apple]))
+
+        let todays = try store.diaryEntries(from: today, to: today)
+        #expect(todays.map(\.title) == ["Яблуко", "Вода"])
+        let first = try #require(todays.first)
+        #expect(first.note == "зелене")
+        #expect(first.items.first?.per100 == apple.per100)
+        #expect(first.items.first?.foodKey == "apple")
+        #expect(try store.diaryEntries(from: yesterday, to: today).count == 3)
+
+        try store.setFavorite(diaryEntryID: breakfast, true)
+        #expect(try store.favoriteDiaryEntries().map(\.id) == [breakfast])
+        // Recent: one record per title (case ignored), newest first.
+        let recent = try store.recentDiaryEntries()
+        #expect(recent.map(\.title) == ["Вода", "Яблуко"])
+
+        var edited = first
+        edited.items[0].grams = 90
+        edited.title = "Пів яблука"
+        try store.save(edited)
+        #expect(try store.diaryEntries(from: today, to: today).first?.items.first?.grams == 90)
+        try store.deleteDiaryEntry(id: breakfast)
+        #expect(try store.diaryEntries(from: today, to: today).count == 1)
+
+        let all = try store.allDiaryEntries()
+        try store.replaceDiary(with: [])
+        #expect(try store.allDiaryEntries().isEmpty)
+        try store.replaceDiary(with: all)
+        #expect(try store.allDiaryEntries().map(\.id) == all.map(\.id))
+    }
+
+    @Test func aiAnswersAreCachedAndCounted() throws {
+        let store = try makeStore()
+        let start = Date().addingTimeInterval(-60)
+        #expect(try store.cachedAnswer(key: "k1") == nil)
+        try store.storeAnswer(key: "k1", kind: "photo", model: "claude-haiku-5-5", answer: "{}", usage: TokenUsage(input: 1000, output: 200), cost: 0.0002)
+        try store.storeAnswer(key: "k2", kind: "text", model: "claude-opus-5-5", answer: "{}", usage: TokenUsage(), cost: 0.01)
+        try store.storeAnswer(key: "off:123", kind: "off", model: "openfoodfacts", answer: "{}", usage: TokenUsage(), cost: 0)
+        #expect(try store.cachedAnswer(key: "k1")?.model == "claude-haiku-5-5")
+        let usage = try store.aiUsage(since: start)
+        #expect(usage.requests == 2)                 // barcode lookups are not AI requests
+        #expect(abs(usage.costUSD - 0.0102) < 1e-9)
+        #expect(try store.aiUsage(since: Date().addingTimeInterval(60)).requests == 0)
+    }
+
     @Test func dailyBackupsArePruned() throws {
         let manager = BackupManager(storageDirectory: directory)
         let library = Library(products: [Product(id: 1, nameCZ: "A", packageSize: 1)])
