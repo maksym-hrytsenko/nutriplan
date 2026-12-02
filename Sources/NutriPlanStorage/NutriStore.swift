@@ -234,25 +234,54 @@ public final class NutriStore: @unchecked Sendable {
     /// Inserts (id 0) or updates a recipe with all its ingredients; returns its id.
     @discardableResult
     public func save(_ recipe: Recipe) throws -> Int64 {
-        try database.transaction { tx in
-            var id = recipe.id
-            if id == 0 {
-                try tx.run("INSERT INTO recipes (title, instructions, tags, archived, created_at) VALUES (?, ?, ?, ?, ?)",
-                           [recipe.title, recipe.instructions, recipe.tags, recipe.archived, Self.string(recipe.createdAt)])
-                id = tx.lastInsertID
-            } else {
-                try tx.run("UPDATE recipes SET title = ?, instructions = ?, tags = ?, archived = ? WHERE id = ?",
-                           [recipe.title, recipe.instructions, recipe.tags, recipe.archived, id])
-                try tx.run("DELETE FROM recipe_ingredients WHERE recipe_id = ?", [id])
-            }
-            for (index, item) in recipe.ingredients.enumerated() {
-                try tx.run("""
-                    INSERT INTO recipe_ingredients (recipe_id, product_id, ingredient_name_raw, quantity, unit_note, position)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    """, [id, item.productID, item.nameRaw, item.quantity, nonEmpty(item.unitNote), index])
-            }
-            return id
+        try database.transaction { tx in try save(recipe, in: tx) }
+    }
+
+    private func save(_ recipe: Recipe, in tx: SQLiteDatabase.Transaction) throws -> Int64 {
+        var id = recipe.id
+        if id == 0 {
+            try tx.run("INSERT INTO recipes (title, instructions, tags, archived, created_at) VALUES (?, ?, ?, ?, ?)",
+                       [recipe.title, recipe.instructions, recipe.tags, recipe.archived, Self.string(recipe.createdAt)])
+            id = tx.lastInsertID
+        } else {
+            try tx.run("UPDATE recipes SET title = ?, instructions = ?, tags = ?, archived = ? WHERE id = ?",
+                       [recipe.title, recipe.instructions, recipe.tags, recipe.archived, id])
+            try tx.run("DELETE FROM recipe_ingredients WHERE recipe_id = ?", [id])
         }
+        for (index, item) in recipe.ingredients.enumerated() {
+            try tx.run("""
+                INSERT INTO recipe_ingredients (recipe_id, product_id, ingredient_name_raw, quantity, unit_note, position)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """, [id, item.productID, item.nameRaw, item.quantity, nonEmpty(item.unitNote), index])
+        }
+        return id
+    }
+
+    // MARK: Update files
+
+    /// Applies an update file (`LibraryUpdate`) in one transaction: products first, so recipes can
+    /// point at products the same file adds. Never removes anything.
+    @discardableResult
+    public func apply(_ update: LibraryUpdate) throws -> UpdateSummary {
+        let result = update.applied(to: try load())
+        try database.transaction { tx in
+            var newIDs: [Int64: Int64] = [:]
+            for var product in result.products {
+                let temporaryID = product.id
+                if temporaryID < 0 { product.id = 0 }
+                let id = try save(product, in: tx)
+                if temporaryID < 0 { newIDs[temporaryID] = id }
+            }
+            for var recipe in result.recipes {
+                for index in recipe.ingredients.indices {
+                    if let productID = recipe.ingredients[index].productID, productID < 0 {
+                        recipe.ingredients[index].productID = newIDs[productID]
+                    }
+                }
+                _ = try save(recipe, in: tx)
+            }
+        }
+        return result.summary
     }
 
     /// Deletes a recipe, or archives it when past orders reference it.

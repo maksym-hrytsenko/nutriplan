@@ -25,6 +25,8 @@ struct OrderDetailView: View {
         let groups = Dictionary(grouping: order.items.filter { !model.hideChecked || !$0.checked }) { item in
             products[item.productID]?.category?.trimmingCharacters(in: .whitespaces).nilIfEmpty ?? L("nutriplan.product.noCategory")
         }
+        let unlinked = model.unlinkedNeeds(for: order.dishes)
+        let unpriced = model.unpricedCount(order)
         return List {
             Section {
                 TotalsView(totals: order.totals)
@@ -37,6 +39,20 @@ struct OrderDetailView: View {
                 }
             } footer: {
                 Text(L("nutriplan.order.snapshotNote"))
+            }
+
+            // Reminder: after shopping, Claude adds products and prices from a photo of the order.
+            if !unlinked.isEmpty || unpriced > 0 {
+                Section {
+                    ForEach(unlinked, id: \.self) { UnlinkedNeedRow(need: $0) }
+                    if unpriced > 0 {
+                        Text(L("nutriplan.order.unpriced", unpriced)).font(.caption).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text(unlinked.isEmpty ? L("nutriplan.order.afterShopping") : L("nutriplan.plan.unlinked", unlinked.count))
+                } footer: {
+                    Label(L("nutriplan.order.photoHint"), systemImage: "camera")
+                }
             }
 
             if order.items.isEmpty {
@@ -71,7 +87,7 @@ struct OrderDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                ShareLink(item: ShoppingListText.make(order: order, products: products)) {
+                ShareLink(item: ShoppingListText.make(order: order, products: products, unlinked: unlinked)) {
                     Image(systemName: "square.and.arrow.up")
                 }
                 Menu {

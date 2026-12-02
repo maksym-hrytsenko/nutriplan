@@ -100,6 +100,8 @@ struct SettingsView: View {
                         if let data = try? model.backupData() { exportBackup = BackupFile(data: data) }
                     }
                     Button(L("nutriplan.data.import"), systemImage: "square.and.arrow.down") { importingBackup = true }
+                    // Same picker: an update file is recognized by its content and merged, not restored.
+                    Button(L("nutriplan.update.open"), systemImage: "sparkles") { importingBackup = true }
                     Button(L("nutriplan.csv.export"), systemImage: "tablecells") {
                         exportCSV = CSVFile(text: ProductCSV.export(model.library.products))
                     }

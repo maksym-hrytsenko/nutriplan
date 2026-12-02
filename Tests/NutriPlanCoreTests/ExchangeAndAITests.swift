@@ -217,6 +217,9 @@ struct LocalizationTests {
         #expect(text.contains("• Rýže dlouhozrnná — 1 × 1 кг"))
         #expect(text.contains("Разом ≈ 138 Kč"))
         #expect(!ShoppingListText.make(order: order, products: Fixture.products, includeChecked: false).contains("Vejce"))
+        let withUnlinked = ShoppingListText.make(order: order, products: Fixture.products,
+                                                 unlinked: [UnlinkedNeed(name: "кріп", quantity: 20, unitNote: "г"), UnlinkedNeed(name: "сіль", quantity: 0)])
+        #expect(withUnlinked.contains("Без товару (знайти в Tesco):\n? кріп — 20 г\n? сіль\n"))
         Localization.setLanguage(.system)
     }
 

@@ -22,6 +22,10 @@ struct PlanView: View {
                                 Text(Format.date(order.createdAt)).font(.subheadline)
                                 Text(L("nutriplan.order.bought", order.checkedCount, order.items.count))
                                     .font(.caption).foregroundStyle(.secondary)
+                                if model.awaitsOrderPhoto(order) {
+                                    Label(L("nutriplan.plan.awaitsPhoto"), systemImage: "camera")
+                                        .font(.caption2).foregroundStyle(Color.nutriWarning)
+                                }
                             }
                             Spacer()
                             ProgressView(value: Double(order.checkedCount), total: Double(max(order.items.count, 1)))
@@ -92,6 +96,17 @@ struct PlanView: View {
                 } header: {
                     Text(L("nutriplan.plan.preview"))
                 }
+
+                let unlinked = model.unlinkedNeeds(for: model.draft)
+                if !unlinked.isEmpty {
+                    Section {
+                        ForEach(unlinked, id: \.self) { UnlinkedNeedRow(need: $0) }
+                    } header: {
+                        Text(L("nutriplan.plan.unlinked", unlinked.count))
+                    } footer: {
+                        Text(L("nutriplan.plan.unlinkedFooter"))
+                    }
+                }
             }
         }
         .listStyle(.insetGrouped)
@@ -136,6 +151,20 @@ struct PlanView: View {
 }
 
 /// One shopping list line: name, packages, price.
+/// An ingredient without a product in the plan or an order: name and approximate amount, to
+/// find in Tesco by hand.
+struct UnlinkedNeedRow: View {
+    var need: UnlinkedNeed
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("❓ " + need.name).font(.subheadline)
+            Spacer()
+            Text(need.amountText).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        }
+    }
+}
+
 struct ShoppingLineRow: View {
     var product: Product
     var item: ShoppingItem

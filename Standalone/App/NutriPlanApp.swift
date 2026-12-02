@@ -36,6 +36,10 @@ enum StandaloneHost {
         if let route = UserDefaults.standard.string(forKey: "nutriplanRoute") {
             context.deliverRoute(route)
         }
+        // `-nutriplanOpenFile Documents/x.nutriplan`: open a file from the app's home, as AirDrop would.
+        if let path = UserDefaults.standard.string(forKey: "nutriplanOpenFile") {
+            context.deliverOpenFile(URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(path))
+        }
         #endif
         return context
     }()

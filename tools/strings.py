@@ -67,6 +67,11 @@ S: dict[str, tuple[str, str, str]] = {
     "nutriplan.plan.noItems": ("Жоден інгредієнт обраних страв не прив'язано до каталогу.",
                                "Ни один ингредиент выбранных блюд не привязан к каталогу.",
                                "No ingredient of the chosen dishes is linked to the catalog."),
+    "nutriplan.plan.unlinked": ("Без товару: %ld", "Без товара: %ld", "Without a product: %ld"),
+    "nutriplan.plan.unlinkedFooter": ("Ці інгредієнти знайдіть у Tesco самі. Після покупки надішліть Claude фото чи скріншот замовлення: він додасть товари й ціни до рецептів.",
+                                      "Эти ингредиенты найдите в Tesco сами. После покупки отправьте Claude фото или скриншот заказа: он добавит товары и цены в рецепты.",
+                                      "Find these ingredients in Tesco yourself. After shopping, send Claude a photo or screenshot of the order: it adds products and prices to the recipes."),
+    "nutriplan.plan.awaitsPhoto": ("Чекає фото замовлення для Claude", "Ждёт фото заказа для Claude", "Waiting for a photo of the order for Claude"),
     "nutriplan.plan.confirm": ("Підтвердити замовлення", "Подтвердить заказ", "Confirm order"),
     "nutriplan.plan.clear": ("Скасувати замовлення", "Отменить заказ", "Cancel order"),
     "nutriplan.plan.clearTitle": ("Очистити план тижня? Нічого не збережеться.", "Очистить план недели? Ничего не сохранится.",
@@ -105,7 +110,13 @@ S: dict[str, tuple[str, str, str]] = {
     "nutriplan.order.delete": ("Видалити замовлення", "Удалить заказ", "Delete order"),
     "nutriplan.order.deleteTitle": ("Видалити замовлення з історії?", "Удалить заказ из истории?", "Delete the order from history?"),
     "nutriplan.order.missing": ("Замовлення не знайдено", "Заказ не найден", "Order not found"),
+    "nutriplan.order.afterShopping": ("Після покупки", "После покупки", "After shopping"),
+    "nutriplan.order.unpriced": ("Товарів без ціни: %ld", "Товаров без цены: %ld", "Products without a price: %ld"),
+    "nutriplan.order.photoHint": ("Надішліть Claude фото чи скріншот замовлення з Tesco: він підбере товари й ціни для рецептів і надішле файл оновлення. Відкрийте його в NutriPlan.",
+                                  "Отправьте Claude фото или скриншот заказа из Tesco: он подберёт товары и цены для рецептов и пришлёт файл обновления. Откройте его в NutriPlan.",
+                                  "Send Claude a photo or screenshot of the Tesco order: it picks products and prices for the recipes and sends an update file. Open it in NutriPlan."),
     "nutriplan.share.title": ("Покупки на тиждень (%@)", "Покупки на неделю (%@)", "Weekly shopping (%@)"),
+    "nutriplan.share.unlinked": ("Без товару (знайти в Tesco):", "Без товара (найти в Tesco):", "Without a product (find in Tesco):"),
 
     # Recipes
     "nutriplan.recipes.emptyTitle": ("У вас ще немає жодного рецепта", "У вас пока нет ни одного рецепта", "No recipes yet"),
@@ -278,6 +289,10 @@ S: dict[str, tuple[str, str, str]] = {
     "nutriplan.notify.recognizeFailed": ("Не вдалося розпізнати рецепт", "Не удалось распознать рецепт", "Could not read the recipe"),
     "nutriplan.notify.rated": ("Оцінка раціону готова", "Оценка рациона готова", "Diet rating is ready"),
     "nutriplan.notify.rateFailed": ("Не вдалося оцінити раціон", "Не удалось оценить рацион", "Could not rate the diet"),
+    "nutriplan.notify.orderPhotoTitle": ("Надішліть фото замовлення", "Отправьте фото заказа", "Send a photo of the order"),
+    "nutriplan.notify.orderPhotoBody": ("Скріншот замовлення Tesco для Claude — і рецепти отримають товари й ціни.",
+                                        "Скриншот заказа Tesco для Claude — и рецепты получат товары и цены.",
+                                        "A screenshot of the Tesco order for Claude, and the recipes get products and prices."),
 
     # Errors
     "nutriplan.error.save": ("Не вдалося зберегти: %@", "Не удалось сохранить: %@", "Could not save: %@"),
@@ -348,6 +363,25 @@ S: dict[str, tuple[str, str, str]] = {
     "nutriplan.data.newerBackup": ("Копію зроблено новішою версією NutriPlan: оновіть застосунок.",
                                    "Копия сделана более новой версией NutriPlan: обновите приложение.",
                                    "The backup is from a newer NutriPlan: update the app."),
+
+    # Update files from Claude
+    "nutriplan.update.open": ("Відкрити файл оновлення від Claude", "Открыть файл обновления от Claude", "Open an update file from Claude"),
+    "nutriplan.update.title": ("Оновлення від Claude", "Обновление от Claude", "Update from Claude"),
+    "nutriplan.update.apply": ("Застосувати", "Применить", "Apply"),
+    "nutriplan.update.done": ("Оновлення застосовано.", "Обновление применено.", "Update applied."),
+    "nutriplan.update.nothing": ("У файлі немає змін.", "В файле нет изменений.", "The file changes nothing."),
+    "nutriplan.update.invalid": ("Це не файл оновлення NutriPlan.", "Это не файл обновления NutriPlan.", "This is not a NutriPlan update file."),
+    "nutriplan.update.newer": ("Файл зроблено для новішої версії NutriPlan: оновіть застосунок.",
+                               "Файл сделан для более новой версии NutriPlan: обновите приложение.",
+                               "The file is for a newer NutriPlan: update the app."),
+    "nutriplan.update.productsAdded": ("Нових товарів: %ld", "Новых товаров: %ld", "New products: %ld"),
+    "nutriplan.update.productsUpdated": ("Оновлених товарів: %ld", "Обновлённых товаров: %ld", "Updated products: %ld"),
+    "nutriplan.update.recipesAdded": ("Нових рецептів: %ld", "Новых рецептов: %ld", "New recipes: %ld"),
+    "nutriplan.update.recipesUpdated": ("Оновлених рецептів: %ld", "Обновлённых рецептов: %ld", "Updated recipes: %ld"),
+    "nutriplan.update.linked": ("Прив'язано інгредієнтів: %ld", "Привязано ингредиентов: %ld", "Ingredients linked: %ld"),
+    "nutriplan.update.unresolved": ("Без знайденого товару: %ld", "Без найденного товара: %ld", "Product not found: %ld"),
+    "nutriplan.update.skipped": ("Пропущено товарів без розміру пачки: %ld", "Пропущено товаров без размера упаковки: %ld",
+                                 "Skipped products without a package size: %ld"),
 }
 
 

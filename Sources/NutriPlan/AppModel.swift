@@ -225,6 +225,9 @@ final class AppModel {
         guard let id = write({ try $0.createOrder(dishes: dishes, items: draftItems) }) else { return }
         clearDraft()
         open(.order(id), in: .plan, replacing: true)
+        if let order = library.orders.first(where: { $0.id == id }), awaitsOrderPhoto(order) {
+            Task { await Reminders.scheduleOrderPhoto(model: self, orderID: id) }
+        }
     }
 
     /// "🔁 Repeat purchase": same dishes, CURRENT prices and package sizes, new order (BOT_SPEC §4.5).
@@ -236,9 +239,14 @@ final class AppModel {
         open(.order(id), in: tab)
     }
 
-    /// The newest order whose shopping is not finished, shown on top of the Week tab.
+    /// The newest order whose shopping is not finished, shown on top of the Week tab. It also
+    /// stays there for a week while it waits for a photo of the Tesco order (products or prices
+    /// missing), so the reminder is not lost.
     var currentShopping: Order? {
-        library.orders.first.flatMap { $0.isShoppingDone ? nil : $0 }
+        guard let order = library.orders.first else { return nil }
+        if !order.isShoppingDone { return order }
+        let recent = order.createdAt > Date().addingTimeInterval(-Double(planningDays) * 86_400)
+        return recent && awaitsOrderPhoto(order) ? order : nil
     }
 
     // MARK: Navigation
@@ -430,7 +438,7 @@ final class AppModel {
         importCSV(String(decoding: data, as: UTF8.self))
     }
 
-    /// A file opened in the app (AirDrop, Files): backups ask before replacing, CSV is imported.
+    /// A file opened in the app (AirDrop, Files): update files and backups ask first, CSV is imported.
     @ObservationIgnored var pendingRestore: Data?
     var confirmRestore = false
 
@@ -440,10 +448,69 @@ final class AppModel {
         guard let data = try? Data(contentsOf: url) else { return }
         if url.pathExtension.lowercased() == "csv" {
             importCSV(String(decoding: data, as: UTF8.self))
+        } else if LibraryUpdate.isUpdate(data) {
+            prepareUpdate(data)
         } else {
             pendingRestore = data
             confirmRestore = true
         }
+    }
+
+    // MARK: Update files from Claude
+
+    /// An update file waiting for confirmation, and what it would change.
+    @ObservationIgnored var pendingUpdate: LibraryUpdate?
+    var confirmUpdate = false
+    var updatePreview = ""
+
+    func prepareUpdate(_ data: Data) {
+        do {
+            let update = try LibraryUpdate.decode(data)
+            let summary = update.applied(to: library).summary
+            guard summary.hasChanges else {
+                alert = L("nutriplan.update.nothing") + (summary.text.isEmpty ? "" : "\n" + summary.text)
+                return
+            }
+            pendingUpdate = update
+            updatePreview = [update.note, summary.text].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")
+            confirmUpdate = true
+        } catch LibraryUpdate.UpdateError.newerVersion {
+            alert = L("nutriplan.update.newer")
+        } catch {
+            alert = L("nutriplan.update.invalid")
+        }
+    }
+
+    /// Merges the pending update; the current data is saved to a backup first.
+    func applyPendingUpdate() {
+        guard let update = pendingUpdate else { return }
+        pendingUpdate = nil
+        if !library.isEmpty {
+            _ = try? backups.write(library, name: "before-update-\(Int(Date().timeIntervalSince1970)).\(Backup.fileExtension)")
+        }
+        guard let summary = write({ try $0.apply(update) }) else { return }
+        if let order = library.orders.first, !awaitsOrderPhoto(order) {
+            context.notifier.cancel(ids: [Reminders.orderPhotoID])
+        }
+        alert = L("nutriplan.update.done") + "\n" + summary.text
+    }
+
+    // MARK: After shopping
+
+    /// Ingredients of these dishes that have no product, by the current recipes.
+    func unlinkedNeeds(for dishes: [PlannedDish]) -> [UnlinkedNeed] {
+        ShoppingCalculator.unlinked(dishes: dishes, recipes: library.recipesByID, products: library.productsByID)
+    }
+
+    /// Lines of an order whose product still has no price.
+    func unpricedCount(_ order: Order) -> Int {
+        let products = library.productsByID
+        return order.items.filter { products[$0.productID]?.priceCZK == nil }.count
+    }
+
+    /// Products or prices are still missing: the cue to send Claude a photo of the Tesco order.
+    func awaitsOrderPhoto(_ order: Order) -> Bool {
+        unpricedCount(order) > 0 || !unlinkedNeeds(for: order.dishes).isEmpty
     }
 }
 

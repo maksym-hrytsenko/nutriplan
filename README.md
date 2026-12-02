@@ -29,10 +29,10 @@ make icon                               # іконка й лого з branding/*
 
 У хабі: запис `nutriplan` в `apps.json` Pocket, далі `make local` (робоча копія) або `make weekly` (GitHub).
 
-Налагоджувальні аргументи (DEBUG): `-nutriplanSeedDemo YES`, `-nutriplanLanguage uk|ru|en`, `-nutriplanRoute order/2` (маршрути — в [ARCHITECTURE.md](docs/ARCHITECTURE.md)).
+Налагоджувальні аргументи (DEBUG): `-nutriplanSeedDemo YES`, `-nutriplanLanguage uk|ru|en`, `-nutriplanRoute order/2` (маршрути — в [ARCHITECTURE.md](docs/ARCHITECTURE.md)), `-nutriplanOpenFile Documents/<файл>` (відкрити файл з домашньої теки застосунку, як через AirDrop).
 
 ## Перші кроки
 
 1. «Товари» → «+»: додайте товари вручну, імпортуйте CSV (формат — `examples/products_template.csv`, приклад — `examples/products_seed.csv`) або «Налаштування → Завантажити приклад».
-2. «Рецепти» → «+»: фото рецепта або вручну.
+2. «Рецепти» → «+»: фото рецепта або вручну. Або надішліть рецепти Claude: він підготує файл оновлення, а товари й ціни додасть після покупки з фото замовлення Tesco ([як це працює](docs/FEATURES.md)).
 3. За бажанням — ключ Claude API в «Налаштування → ШІ» (зберігається в Keychain). Без нього все працює, крім розпізнавання й оцінки через Claude.

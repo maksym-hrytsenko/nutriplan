@@ -174,7 +174,8 @@ public struct Backup: Codable, Sendable {
 
 /// Plain text of a shopping list for sharing (messages, notes, a Tesco order by hand).
 public enum ShoppingListText {
-    public static func make(order: Order, products: [Int64: Product], includeChecked: Bool = true) -> String {
+    /// `unlinked`: ingredients without a product, listed by name after the products.
+    public static func make(order: Order, products: [Int64: Product], unlinked: [UnlinkedNeed] = [], includeChecked: Bool = true) -> String {
         var lines = [L("nutriplan.share.title", Format.shortDate(order.createdAt))]
         for item in order.items where includeChecked || !item.checked {
             guard let product = products[item.productID] else { continue }
@@ -182,6 +183,14 @@ public enum ShoppingListText {
             var line = "\(mark) \(product.displayName) — \(Format.packages(item.packageCount, size: product.packageSize, product.measureDomain))"
             if let total = item.lineTotalSnapshot { line += ", \(Format.price(total))" }
             lines.append(line)
+        }
+        if !unlinked.isEmpty {
+            lines.append("")
+            lines.append(L("nutriplan.share.unlinked"))
+            for need in unlinked {
+                let amount = need.amountText
+                lines.append("? \(need.name)" + (amount.isEmpty ? "" : " — \(amount)"))
+            }
         }
         let totals = order.totals
         lines.append("")

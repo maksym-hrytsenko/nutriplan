@@ -50,11 +50,16 @@ public enum NutriPlanModule: HubModule {
     }
 }
 
-/// Local notifications through the hub's notifier: the weekly planning reminder (the bot had
-/// no proactive messages; results of long requests are sent from `AppModel`).
+/// Local notifications through the hub's notifier: the weekly planning reminder, the one-off
+/// reminder to send Claude a photo of the order (the bot had no proactive messages; results of
+/// long requests are sent from `AppModel`).
 @MainActor
 enum Reminders {
     static let weeklyID = "weekly-plan"
+    /// One at a time: a newer order replaces it; applying an update file cancels it.
+    static let orderPhotoID = "order-photo"
+    /// Evening of the day after the order, when the delivery has usually arrived.
+    static let orderPhotoHour = 19
 
     /// ISO weekday (1 = Monday) → localized name.
     nonisolated static func weekdayName(_ isoDay: Int) -> String {
@@ -80,5 +85,20 @@ enum Reminders {
         components.minute = 0
         try? await notifier.schedule(id: weeklyID, title: L("nutriplan.notify.weeklyTitle"), body: L("nutriplan.notify.weeklyBody"),
                                      trigger: .calendar(components, repeats: true), route: "plan")
+    }
+
+    /// After confirming an order with ingredients that have no product (or products without a
+    /// price): remind the next evening to send Claude a photo of the Tesco order.
+    static func scheduleOrderPhoto(model: AppModel, orderID: Int64) async {
+        let notifier = model.context.notifier
+        if await notifier.authorizationStatus() == .notDetermined {
+            guard await notifier.requestAuthorization() else { return }
+        }
+        let calendar = Calendar.current
+        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: Date()),
+              let fire = calendar.date(bySettingHour: orderPhotoHour, minute: 0, second: 0, of: tomorrow) else { return }
+        try? await notifier.schedule(id: orderPhotoID, title: L("nutriplan.notify.orderPhotoTitle"),
+                                     body: L("nutriplan.notify.orderPhotoBody"),
+                                     trigger: .after(max(60, fire.timeIntervalSinceNow)), route: "order/\(orderID)")
     }
 }

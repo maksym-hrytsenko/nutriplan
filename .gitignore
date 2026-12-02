@@ -5,6 +5,8 @@ Standalone/Config/Local.xcconfig
 xcuserdata/
 __pycache__/
 .DS_Store
+# Update files Claude prepares from the user's recipes and orders: personal data.
+updates/
 # Leftovers of the Telegram bot (tag bot-v1): secrets, local databases, virtualenv.
 .env
 *.db

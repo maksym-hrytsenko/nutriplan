@@ -69,3 +69,31 @@ analyses (order_ids — список id замовлень)
 
 - **CSV товарів** — колонки бота (`name_cz,brand,measure_domain,package_size,avg_unit_weight_g,price_czk,calories_per_100,protein_per_100,fat_per_100,carbs_per_100,category`) + необов'язкові `aliases,tesco_url`. Імпорт оновлює товар з тією самою назвою й брендом (без урахування регістру), інакше додає; рядки з помилками пропускаються з номерами. Приклади: `examples/products_seed.csv`, `examples/products_template.csv`.
 - **Резервна копія `.nutriplan`** — JSON `{"format": "nutriplan-backup", "version": 1, "exported_at", "library": {products, recipes(з ingredients), orders(з dishes, items), analyses}}` з id. Відновлення замінює все й спершу зберігає поточні дані в `Backups/before-restore-*.nutriplan`. Несумісна зміна формату: +1 у `Backup.currentVersion`, старі файли мають читатися. Нові поля моделей додаються з типовим значенням у `init(from:)`.
+- **Файл оновлення `.nutriplan`** (`LibraryUpdate`): рецепти й товари, які готує Claude з рецептів користувача й фото замовлень Tesco (процес — у [CLAUDE.md](../CLAUDE.md), розділ «Рецепти й товари через Claude»). Розширення те саме, що в копії, а розрізняє їх поле `format`. Нічого не замінює й не видаляє; перед застосуванням показує підсумок і зберігає поточні дані в `Backups/before-update-*.nutriplan`.
+
+  ```json
+  {
+    "format": "nutriplan-update",
+    "version": 1,
+    "note": "Tesco, замовлення 5.12.2026",
+    "products": [
+      {"name_cz": "Vejce M", "brand": "Tesco", "measure_domain": "count", "package_size": 10,
+       "avg_unit_weight_g": 55, "price_czk": 69.9, "category": "vejce", "aliases": "яйця"}
+    ],
+    "recipes": [
+      {"title": "Омлет", "instructions": "1. Збити…", "tags": "сніданок",
+       "ingredients": [
+         {"name": "яйця", "quantity": 3, "unit_note": "шт",
+          "product": {"name_cz": "Vejce M", "brand": "Tesco"}},
+         {"name": "кріп", "quantity": 10, "unit_note": "г"}
+       ]}
+    ]
+  }
+  ```
+
+  Правила злиття (`LibraryUpdate.applied(to:)`, тести `LibraryUpdateTests`):
+  - **Товари** зіставляються за назвою й брендом без урахування регістру, діакритики й зайвих пробілів. В існуючого товару змінюються лише поля, наявні у файлі. `aliases` об'єднуються, архівний товар повертається. Новий товар без `package_size` пропускається.
+  - **Рецепти** зіставляються за назвою (серед неархівних), інакше створюються. Інгредієнт з тією самою назвою отримує `product`, `quantity` і `unit_note` з файлу, інші інгредієнти додаються в кінець, ніщо не видаляється. `instructions` і `tags` заповнюються, лише якщо порожні.
+  - **`product`** в інгредієнті посилається на товар із файлу чи застосунку за назвою й брендом. Без бренду підходить єдиний товар із такою назвою. Не знайдено — інгредієнт лишається без товару (лічильник «Без знайденого товару»). `quantity` задається в базовій одиниці товару (г чи шт).
+  - Назва інгредієнта, прив'язаного до товару, додається до `aliases` товару: розпізнавання на пристрої навчається.
+  - Несумісна зміна формату: +1 у `LibraryUpdate.currentVersion`.

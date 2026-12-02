@@ -48,6 +48,12 @@ public struct NutriPlanRootView: View {
         } message: {
             Text(L("nutriplan.data.restoreMessage"))
         }
+        .confirmationDialog(L("nutriplan.update.title"), isPresented: $model.confirmUpdate, titleVisibility: .visible) {
+            Button(L("nutriplan.update.apply")) { model.applyPendingUpdate() }
+            Button(L("nutriplan.common.cancel"), role: .cancel) { model.pendingUpdate = nil }
+        } message: {
+            Text(model.updatePreview)
+        }
         .toast($model.toast)
         .onChange(of: scenePhase) { _, phase in
             model.isActive = phase == .active

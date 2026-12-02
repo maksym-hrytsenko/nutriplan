@@ -24,6 +24,29 @@ public struct ShoppingTotals: Hashable, Sendable {
     public var isPartial: Bool { knownPriceCount < lineCount }
 }
 
+/// An ingredient without a product, summed over a plan or an order (`ShoppingCalculator.unlinked`).
+public struct UnlinkedNeed: Hashable, Sendable {
+    /// Name as written in the first recipe that uses it.
+    public var name: String
+    /// Sum of quantity × cookings; approximate, in the unit of `unitNote` when there is one.
+    public var quantity: Double
+    public var unitNote: String?
+    public var recipeIDs: [Int64]
+
+    public init(name: String, quantity: Double, unitNote: String? = nil, recipeIDs: [Int64] = []) {
+        self.name = name
+        self.quantity = quantity
+        self.unitNote = unitNote
+        self.recipeIDs = recipeIDs
+    }
+
+    /// "600 г", "2 склянка", "щіпка", or empty when nothing is known.
+    public var amountText: String {
+        let number = quantity > 0 ? Format.number(quantity) : ""
+        return [number, unitNote ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+}
+
 /// Consolidation of a plan into a shopping list rounded up to whole packages (BOT_SPEC §5.1).
 public enum ShoppingCalculator {
     /// Tolerance for floating point sums: 0.1 + 0.2 packages must not become an extra package.
@@ -49,6 +72,34 @@ public enum ShoppingCalculator {
                                 quantityToBuy: Double(packages) * product.packageSize,
                                 unitPriceSnapshot: product.priceCZK, lineTotalSnapshot: lineTotal)
         }
+    }
+
+    /// Ingredients without a product, summed over the plan by name and unit: what to look for in
+    /// Tesco by hand. They never enter the shopping list or its totals; after shopping, Claude
+    /// links them to products from a photo of the order (docs/FEATURES.md).
+    public static func unlinked(dishes: [PlannedDish], recipes: [Int64: Recipe], products: [Int64: Product]) -> [UnlinkedNeed] {
+        var needs: [UnlinkedNeed] = []
+        var index: [String: Int] = [:]
+        for dish in dishes where dish.times > 0 {
+            guard let recipe = recipes[dish.recipeID] else { continue }
+            for ingredient in recipe.ingredients {
+                if let productID = ingredient.productID, products[productID] != nil { continue }
+                let name = ingredient.nameRaw.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty else { continue }
+                let note = ingredient.unitNote?.trimmingCharacters(in: .whitespaces)
+                let unitNote = note?.isEmpty == false ? note : nil
+                let key = NameKey.make(name) + "|" + NameKey.make(unitNote ?? "")
+                let amount = ingredient.quantity * Double(dish.times)
+                if let i = index[key] {
+                    needs[i].quantity += amount
+                    if !needs[i].recipeIDs.contains(recipe.id) { needs[i].recipeIDs.append(recipe.id) }
+                } else {
+                    index[key] = needs.count
+                    needs.append(UnlinkedNeed(name: name, quantity: amount, unitNote: unitNote, recipeIDs: [recipe.id]))
+                }
+            }
+        }
+        return needs
     }
 
     /// Adds a dish or replaces its number of cookings: a recipe appears at most once in a plan

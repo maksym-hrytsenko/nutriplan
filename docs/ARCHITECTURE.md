@@ -46,8 +46,8 @@ Claude API: `POST /v1/messages`, `anthropic-version: 2026-10-21`, без `temper
 - `pocket-module.json`: `id: nutriplan`, `product: NutriPlan`, `entry: NutriPlanModule`, дозволи `notifications`, `camera`, тип документа `.nutriplan`, іконка з `Media.xcassets`.
 - `presentation: .fullScreen` (свої вкладки) з кнопкою «До Pocket» (`context.exitToHub()`).
 - Налаштування маніфесту (мова, ШІ, модель, нагадування, шаблон Tesco) хаб малює сам; ті самі ключі використовує власний екран налаштувань (там ще ключ API й дані).
-- `didLaunch`: `onRefresh` (щоденна копія, планування нагадувань), `onOpenRoute`, `onOpenFile` (відновлення з копії, імпорт CSV).
-- Сповіщення тільки через `context.notifier` (назву, іконку, групу й посилання додає хаб): `weekly-plan` (повторюване, маршрут `plan`) і `result-*` (готовий результат у фоні). Бюджет — 1 постійне + разові.
+- `didLaunch`: `onRefresh` (щоденна копія, планування нагадувань), `onOpenRoute`, `onOpenFile` (файл оновлення від Claude — злиття після підтвердження; інший `.nutriplan` — відновлення з копії; CSV — імпорт).
+- Сповіщення тільки через `context.notifier` (назву, іконку, групу й посилання додає хаб): `weekly-plan` (повторюване, маршрут `plan`), `order-photo` (разове, наступного дня о 19:00 після замовлення з інгредієнтами без товару, маршрут `order/<id>`) і `result-*` (готовий результат у фоні). Бюджет — 1 постійне + разові.
 
 ## Окремий застосунок
 

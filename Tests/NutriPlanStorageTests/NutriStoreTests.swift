@@ -129,6 +129,39 @@ struct NutriStoreTests {
         #expect(library.recipes.count == 3)
     }
 
+    @Test func appliesAnUpdateFileWithoutRemovingAnything() throws {
+        let store = try makeStore()
+        let recipeID = try store.save(Recipe(title: "Омлет", instructions: "Збити", ingredients: [
+            RecipeIngredient(nameRaw: "яйця", quantity: 3, unitNote: "шт"),
+            RecipeIngredient(nameRaw: "сіль", quantity: 0, unitNote: "щіпка"),
+        ]))
+        let update = LibraryUpdate(products: [
+            .init(nameCZ: "Vejce M", brand: "Tesco", measureDomain: .count, packageSize: 10, avgUnitWeightG: 55, priceCZK: 69),
+        ], recipes: [
+            .init(title: "Омлет", ingredients: [.init(name: "Яйця", quantity: 3, product: .init(nameCZ: "Vejce M", brand: "Tesco"))]),
+            .init(title: "Борщ", ingredients: [.init(name: "буряк", quantity: 300, unitNote: "г")]),
+        ])
+        let summary = try store.apply(update)
+        #expect(summary.productsAdded == 1)
+        #expect(summary.recipesAdded == 1)
+        #expect(summary.recipesUpdated == 1)
+        #expect(summary.ingredientsLinked == 1)
+
+        let library = try store.load()
+        let eggs = try #require(library.products.first)
+        #expect(eggs.id > 0)
+        #expect(eggs.priceCZK == 69)
+        #expect(eggs.aliases == "Яйця")
+        let omelette = try #require(library.recipe(recipeID))
+        #expect(omelette.instructions == "Збити")
+        #expect(omelette.ingredients.map(\.productID) == [eggs.id, nil])
+        #expect(omelette.ingredients.first?.unitNote == "шт")
+        #expect(library.recipes.contains { $0.title == "Борщ" && $0.ingredients.count == 1 })
+
+        // The same file again changes nothing.
+        #expect(!update.applied(to: library).summary.hasChanges)
+    }
+
     @Test func dailyBackupsArePruned() throws {
         let manager = BackupManager(storageDirectory: directory)
         let library = Library(products: [Product(id: 1, nameCZ: "A", packageSize: 1)])
