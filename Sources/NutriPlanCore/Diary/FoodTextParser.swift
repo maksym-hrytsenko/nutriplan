@@ -31,17 +31,57 @@ public enum FoodTextParser {
         ("ст.л", .volume(15)), ("ложк", .volume(15)), ("tbsp", .volume(15)), ("ч.л", .volume(5)), ("tsp", .volume(5)),
     ]
 
+    /// Words that start a sentence about a meal ("я з'їв на сніданок …") and are not food.
+    private static let leadingFillers: Set<String> = [
+        "я", "i", "ми", "we", "з'їв", "з'їла", "з'їли", "з'їсти", "їв", "їла", "їли", "випив", "випила", "випили",
+        "съел", "съела", "съели", "ел", "ела", "выпил", "выпила", "ate", "had", "drank", "eaten",
+        "на", "for", "сніданок", "обід", "вечерю", "перекус", "завтрак", "обед", "ужин", "breakfast", "lunch", "dinner",
+        "ще", "ещё", "еще", "also", "потім", "потом", "then",
+    ]
+
+    /// A part the food base does not know (often a brand): words to look up online and how much.
+    public struct UnknownPart: Sendable, Equatable {
+        /// Index of the item in `parseDetailed(_:).items`.
+        public var index: Int
+        public var query: String
+        public var count: Double
+        /// A weight or volume was given ("200 г"), so it wins over the product's serving.
+        public var hasAmount: Bool
+    }
+
     public static func parse(_ text: String, source: Accuracy = .text) -> [DiaryItem] {
+        parseDetailed(text, source: source).items
+    }
+
+    /// Items in the order written, and which of them the food base did not know.
+    public static func parseDetailed(_ text: String, source: Accuracy = .text) -> (items: [DiaryItem], unknown: [UnknownPart]) {
         // "1,5 кг" is a number, not two parts.
         var parts = [text.replacingOccurrences(of: #"(\d),(\d)"#, with: "$1.$2", options: .regularExpression)]
         for separator in separators {
             parts = parts.flatMap { $0.components(separatedBy: separator) }
         }
-        return parts.compactMap { parsePart($0, source: source) }
+        var items: [DiaryItem] = []
+        var unknown: [UnknownPart] = []
+        for raw in parts {
+            guard let parsed = parsePart(raw, source: source) else { continue }
+            let (item, missing) = parsed
+            if var missing {
+                missing.index = items.count
+                unknown.append(missing)
+            }
+            items.append(item)
+        }
+        return (items, unknown)
     }
 
-    static func parsePart(_ raw: String, source: Accuracy) -> DiaryItem? {
-        let part = raw.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+    static func parsePart(_ raw: String, source: Accuracy) -> (DiaryItem, UnknownPart?)? {
+        let normalized = raw.replacingOccurrences(of: "[’ʼ`]", with: "'", options: .regularExpression)
+        var part = normalized.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        // Drop "я з'їв на сніданок" in front of the food, keeping the user's own casing after it.
+        while let first = part.split(whereSeparator: \.isWhitespace).first,
+              leadingFillers.contains(first.lowercased().trimmingCharacters(in: .punctuationCharacters.subtracting(CharacterSet(charactersIn: "'")))) {
+            part = String(part.dropFirst(first.count)).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        }
         guard !part.isEmpty else { return nil }
         // Split "30г" into "30 г" so numbers and units are separate words.
         let spaced = part.replacingOccurrences(of: #"(\d)([^\d\s.,])"#, with: "$1 $2", options: .regularExpression)
@@ -76,7 +116,7 @@ public enum FoodTextParser {
             }
             var item = food.item(grams: grams, source: source)
             item.name = displayName(part, fallback: food.name)
-            return item
+            return (item, nil)
         }
         let grams: Double
         switch unit {
@@ -84,7 +124,24 @@ public enum FoodTextParser {
         case .volume(let ml)?: grams = count * ml
         case .portion?, nil: grams = 100 * count
         }
-        return DiaryItem(name: displayName(part, fallback: name), grams: grams, source: .manual)
+        let hasAmount: Bool
+        switch unit {
+        case .grams?, .volume?: hasAmount = true
+        case .portion?, nil: hasAmount = false
+        }
+        return (DiaryItem(name: displayName(part, fallback: name), grams: grams, source: .manual),
+                UnknownPart(index: 0, query: name, count: count, hasAmount: hasAmount))
+    }
+
+    /// An unknown part completed with a product found online (Open Food Facts): the product's
+    /// nutrients, the user's amount when given, else the product's serving (a whole package over
+    /// 250 g is not a serving, so 100 g) times the count.
+    public static func resolve(_ item: DiaryItem, part: UnknownPart, with product: DiaryItem) -> DiaryItem {
+        var resolved = product
+        resolved.id = item.id
+        resolved.name = "\(item.name) — \(product.name)"
+        resolved.grams = part.hasAmount ? item.grams : part.count * (product.grams <= 250 ? product.grams : 100)
+        return resolved
     }
 
     private static func unitFor(_ word: String) -> Unit? {

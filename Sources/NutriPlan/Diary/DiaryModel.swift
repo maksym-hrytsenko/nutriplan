@@ -314,12 +314,47 @@ final class DiaryModel {
         Task { await run(jpeg: input.photo, note: input.text, model: mainModel, source: draft.source, allowEscalation: false) }
     }
 
+    /// Without AI: the food base on the device; parts it does not know (often brands, "Tatranky",
+    /// "Kinder Bueno") are looked up in Open Food Facts, at most 5 per description (its search
+    /// allows about 10 a minute; answers are cached).
     private func onDevice(_ note: String) {
-        let items = FoodTextParser.parse(note)
-        guard !items.isEmpty else {
+        let parsed = FoodTextParser.parseDetailed(note)
+        guard !parsed.items.isEmpty else {
             estimation = .failed(L("nutriplan.diary.nothingFound"))
             return
         }
+        guard !parsed.unknown.isEmpty else {
+            showOnDevice(note, items: parsed.items)
+            return
+        }
+        estimation = .processing(photo: false, refining: false)
+        Task {
+            var items = parsed.items
+            for part in parsed.unknown.prefix(5) {
+                if let product = await searchProducts(part.query).first {
+                    items[part.index] = FoodTextParser.resolve(items[part.index], part: part, with: product)
+                }
+            }
+            guard estimation != nil else { return } // cancelled meanwhile
+            showOnDevice(note, items: items)
+        }
+    }
+
+    /// Products by name or brand from Open Food Facts (cached per query; empty offline).
+    func searchProducts(_ query: String) async -> [DiaryItem] {
+        let terms = query.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard terms.count >= 2 else { return [] }
+        let key = "offs:" + terms
+        if let cached = try? store?.cachedAnswer(key: key) {
+            return OpenFoodFacts.parseSearch(Data(cached.answer.utf8))
+        }
+        guard let data = try? await OpenFoodFactsClient.search(query: terms) else { return [] }
+        try? store?.storeAnswer(key: key, kind: "off", model: "openfoodfacts", answer: String(decoding: data, as: UTF8.self),
+                                usage: TokenUsage(), cost: 0)
+        return OpenFoodFacts.parseSearch(data)
+    }
+
+    private func showOnDevice(_ note: String, items: [DiaryItem]) {
         let variant = FoodEstimate.Variant(id: 0, title: note.count <= 40 ? note : items.map(\.name).joined(separator: ", "),
                                            probability: 1, items: items.map { .init(item: $0, gramsMin: $0.grams, gramsMax: $0.grams) })
         estimation = .review(EstimateDraft(estimate: FoodEstimate(variants: [variant], questions: []), photoJPEG: nil, note: note,

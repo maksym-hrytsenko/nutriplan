@@ -322,6 +322,27 @@ struct FoodTextParserTests {
         #expect(items[2].source == .manual)
         #expect(FoodTextParser.parse("  ,  ").isEmpty)
     }
+
+    @Test func sentencesAndBrandsForOnlineLookup() throws {
+        let parsed = FoodTextParser.parseDetailed("Я з’їв на сніданок дві скибки хліба та Tatranky 40 г, 2 Kinder Bueno")
+        #expect(parsed.items.count == 3)
+        #expect(parsed.items[0].foodKey == "bread_white")
+        #expect(parsed.items[0].name == "Дві скибки хліба")
+        #expect(parsed.unknown.map(\.index) == [1, 2])
+        let eidam = parsed.unknown[0]
+        #expect(eidam.query == "tatranky" && eidam.hasAmount && eidam.count == 40)
+        let bueno = parsed.unknown[1]
+        #expect(bueno.query == "kinder bueno" && !bueno.hasAmount && bueno.count == 2)
+
+        var product = DiaryItem(name: "Kinder Bueno (Ferrero)", grams: 43, source: .label)
+        product.per100[.kcal] = 572
+        let resolved = FoodTextParser.resolve(parsed.items[2], part: bueno, with: product)
+        #expect(resolved.grams == 86 && resolved.per100[.kcal] == 572 && resolved.source == .label)
+        #expect(resolved.name == "2 Kinder Bueno — Kinder Bueno (Ferrero)")
+        product.grams = 400 // a whole package is not a serving
+        #expect(FoodTextParser.resolve(parsed.items[2], part: bueno, with: product).grams == 200)
+        #expect(FoodTextParser.resolve(parsed.items[1], part: eidam, with: product).grams == 40)
+    }
 }
 
 struct OpenFoodFactsTests {
@@ -346,6 +367,20 @@ struct OpenFoodFactsTests {
         #expect(abs((item.per100[.fluid] ?? 0) - 91.8) < 0.001)
         #expect(item.barcode == "8593868001214")
         #expect(OpenFoodFacts.parse(Data(#"{"status": "failure"}"#.utf8), barcode: "1") == nil)
+    }
+
+    @Test func searchKeepsProductsWithEnergy() throws {
+        let data = try JSONSerialization.data(withJSONObject: ["count": 2, "products": [
+            ["code": "8590000000001", "product_name": "Eidam 45%", "brands": "Madeta", "serving_quantity": 30,
+             "nutriments": ["energy-kcal_100g": 343, "proteins_100g": 26]],
+            ["code": "8590000000002", "product_name": "No label", "nutriments": [:] as [String: Any]],
+        ]])
+        let items = OpenFoodFacts.parseSearch(data)
+        #expect(items.count == 1)
+        #expect(items[0].name == "Eidam 45% (Madeta)" && items[0].grams == 30 && items[0].per100[.kcal] == 343)
+        #expect(OpenFoodFacts.searchRequest(query: " ") == nil)
+        let url = try #require(OpenFoodFacts.searchRequest(query: "Madeta eidam")?.url?.absoluteString)
+        #expect(url.contains("search_terms=Madeta%20eidam"))
         #expect(OpenFoodFacts.url(barcode: "123") == nil)
         #expect(OpenFoodFacts.request(barcode: "8593868001214")?.value(forHTTPHeaderField: "User-Agent") == OpenFoodFacts.userAgent)
     }

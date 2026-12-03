@@ -20,7 +20,6 @@ struct AddFoodSheet: View {
     @Environment(DiaryModel.self) private var diary
     @Environment(\.dismiss) private var dismiss
     @State private var meal = Meal.suggested(for: Date())
-    @State private var note = ""
     @State private var text = ""
     @State private var photoItem: PhotosPickerItem?
     @State private var showCamera = false
@@ -46,12 +45,12 @@ struct AddFoodSheet: View {
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
             Task {
-                if let data = try? await item.loadTransferable(type: Data.self) { diary.estimate(photo: data, text: note) }
+                if let data = try? await item.loadTransferable(type: Data.self) { diary.estimate(photo: data, text: text) }
                 photoItem = nil
             }
         }
         .fullScreenCover(isPresented: $showCamera) {
-            CameraPicker { data in diary.estimate(photo: data, text: note) }.ignoresSafeArea()
+            CameraPicker { data in diary.estimate(photo: data, text: text) }.ignoresSafeArea()
         }
     }
 
@@ -89,6 +88,14 @@ struct AddFoodSheet: View {
             }
 
             Section {
+                // Grows with the text (no upper limit), so the whole description stays visible.
+                TextField(L("nutriplan.diary.describe"), text: $text, axis: .vertical)
+                    .lineLimit(3...)
+                    .font(.subheadline)
+                Button(L("nutriplan.diary.parse"), systemImage: "text.magnifyingglass") {
+                    diary.estimate(photo: nil, text: text)
+                }
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 HStack(spacing: 10) {
                     if UIImagePickerController.isSourceTypeAvailable(.camera) {
                         Button { showCamera = true } label: { Label(L("nutriplan.diary.takePhoto"), systemImage: "camera") }
@@ -100,26 +107,10 @@ struct AddFoodSheet: View {
                     .buttonStyle(.bordered)
                 }
                 .font(.subheadline)
-                TextField(L("nutriplan.diary.photoNote"), text: $note)
-                    .font(.subheadline)
-            } header: {
-                Text(L("nutriplan.diary.byPhoto"))
-            } footer: {
-                Text(aiFooter)
-            }
-
-            Section {
-                TextField(L("nutriplan.diary.describe"), text: $text, axis: .vertical)
-                    .lineLimit(2...5)
-                    .font(.subheadline)
-                Button(L("nutriplan.diary.parse"), systemImage: "text.magnifyingglass") {
-                    diary.estimate(photo: nil, text: text)
-                }
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } header: {
                 Text(L("nutriplan.diary.byText"))
             } footer: {
-                Text(L("nutriplan.diary.textFooter"))
+                Text(aiFooter + "\n" + L("nutriplan.diary.textFooter"))
             }
 
             Section(L("nutriplan.diary.quick")) {
@@ -516,8 +507,13 @@ struct DiaryItemEditor: View {
 /// Generic foods and catalog products with nutrition, searchable.
 struct BaseSearchView: View {
     @Environment(AppModel.self) private var model
+    @Environment(DiaryModel.self) private var diary
     var onPick: (DiaryItem) -> Void
     @State private var query = ""
+    /// Open Food Facts results for `onlineQuery`; only on request (the search API is rate-limited).
+    @State private var online: [DiaryItem]?
+    @State private var onlineQuery = ""
+    @State private var searching = false
 
     var body: some View {
         let products = model.activeProducts.filter { $0.hasNutrition && (query.isEmpty || IngredientMatcher.bestMatch(for: query, in: [$0], threshold: 0.3) != nil) }
@@ -535,6 +531,29 @@ struct BaseSearchView: View {
                     }
                 }
             }
+            if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                Section {
+                    if searching {
+                        ProgressView()
+                    } else if let online, online.isEmpty {
+                        Text(L("nutriplan.diary.onlineNothing")).font(.subheadline).foregroundStyle(.secondary)
+                    } else if let online {
+                        ForEach(online) { item in
+                            Button { onPick(item) } label: {
+                                FoodRow(name: item.name, kcal: item.per100[.kcal],
+                                        detail: L("nutriplan.accuracy.label") + " · \(Format.number(item.grams)) \(item.drink ? L("nutriplan.unit.ml") : L("nutriplan.unit.g"))")
+                            }
+                        }
+                    }
+                    if online == nil || onlineQuery != query {
+                        Button(L("nutriplan.diary.searchOnline", query), systemImage: "globe") { searchOnline() }
+                    }
+                } header: {
+                    Text(L("nutriplan.diary.online"))
+                } footer: {
+                    Text(L("nutriplan.diary.onlineFooter"))
+                }
+            }
             Section {
                 ForEach(foods) { food in
                     Button { onPick(food.item()) } label: {
@@ -548,8 +567,21 @@ struct BaseSearchView: View {
             }
         }
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("nutriplan.diary.searchFood"))
+        .onSubmit(of: .search) { if foods.isEmpty && products.isEmpty { searchOnline() } }
         .navigationTitle(L("nutriplan.diary.base"))
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+extension BaseSearchView {
+    fileprivate func searchOnline() {
+        let terms = query
+        searching = true
+        Task {
+            online = await diary.searchProducts(terms)
+            onlineQuery = terms
+            searching = false
+        }
     }
 }
 

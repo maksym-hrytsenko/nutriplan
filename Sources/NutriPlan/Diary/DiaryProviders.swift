@@ -42,4 +42,12 @@ enum OpenFoodFactsClient {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         return status == 200 ? data : nil
     }
+
+    /// Name or brand → search results (one request per new query; answers are cached).
+    static func search(query: String) async throws -> Data? {
+        guard let request = OpenFoodFacts.searchRequest(query: query) else { return nil }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        return status == 200 ? data : nil
+    }
 }

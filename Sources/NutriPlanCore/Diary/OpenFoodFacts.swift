@@ -22,11 +22,47 @@ public enum OpenFoodFacts {
         return request
     }
 
+    /// Search by name or brand ("Madeta eidam", "Nutella"). The API allows about 10 searches
+    /// per minute, so the app searches only for parts the food base does not know, and caches.
+    public static func searchRequest(query: String, pageSize: Int = 10) -> URLRequest? {
+        let terms = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard terms.count >= 2 else { return nil }
+        var components = URLComponents(string: "https://world.openfoodfacts.org/cgi/search.pl")
+        components?.queryItems = [
+            URLQueryItem(name: "search_terms", value: terms),
+            URLQueryItem(name: "search_simple", value: "1"),
+            URLQueryItem(name: "action", value: "process"),
+            URLQueryItem(name: "json", value: "1"),
+            URLQueryItem(name: "page_size", value: String(pageSize)),
+            URLQueryItem(name: "fields", value: fields),
+        ]
+        guard let url = components?.url else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        return request
+    }
+
+    /// Search results that carry at least the energy per 100 g.
+    public static func parseSearch(_ data: Data) -> [DiaryItem] {
+        guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let products = json["products"] as? [[String: Any]] else { return [] }
+        return products.compactMap { product in
+            guard let item = item(from: product, barcode: (product["code"] as? String) ?? ""), item.per100[.kcal] != nil else {
+                return nil
+            }
+            return item
+        }
+    }
+
     /// The product as a diary item (per 100 g from the label, a serving or the package as the
     /// weight), or nil when the product is unknown.
     public static func parse(_ data: Data, barcode: String) -> DiaryItem? {
         guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let product = json["product"] as? [String: Any] else { return nil }
+        return item(from: product, barcode: barcode)
+    }
+
+    static func item(from product: [String: Any], barcode: String) -> DiaryItem? {
         let lang = Localization.effectiveCode
         let name = [product["product_name_\(lang)"], product["product_name_cs"], product["product_name"], product["product_name_en"]]
             .compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
