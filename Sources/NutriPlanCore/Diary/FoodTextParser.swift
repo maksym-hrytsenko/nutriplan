@@ -1,17 +1,22 @@
 import Foundation
 
 /// Free text → diary items on the device, without AI: "дві скибки хліба, сир 30 г, огірок,
-/// чай із цукром". Each part is matched to the food base; unknown parts stay as items without
-/// nutrients for the user to complete.
+/// чай із цукром", also dictated text without commas ("2 бутерброди з ковбасою і сиром 1 круасан
+/// пів літра кави з молоком"). Each part is matched to the food base and "X з Y" becomes X plus Y.
+/// Parts with a brand (Latin words the base does not know) are left for an online lookup; any
+/// other unknown part gets an approximate average (`approximate`), so every item has nutrients.
 public enum FoodTextParser {
-    private static let separators = [",", ";", "\n", " і ", " й ", " та ", " и ", " and ", " + "]
+    private static let separators = [",", ";", "\n", " і ", " й ", " та ", " и ", " and ", " + ", " а також ", " а еще "]
 
     private static let numberWords: [String: Double] = [
         "один": 1, "одна": 1, "одне": 1, "одну": 1, "одно": 1, "one": 1, "a": 1, "an": 1,
-        "два": 2, "дві": 2, "две": 2, "two": 2,
-        "три": 3, "three": 3, "чотири": 4, "четыре": 4, "four": 4, "п'ять": 5, "пʼять": 5, "пять": 5, "five": 5,
-        "пів": 0.5, "половина": 0.5, "половинку": 0.5, "пол": 0.5, "half": 0.5,
+        "два": 2, "дві": 2, "две": 2, "two": 2, "пару": 2, "пара": 2, "кілька": 2, "несколько": 2,
+        "три": 3, "three": 3, "чотири": 4, "четыре": 4, "four": 4, "п'ять": 5, "пять": 5, "five": 5,
+        "пів": 0.5, "половина": 0.5, "половинку": 0.5, "пол": 0.5, "half": 0.5, "півтора": 1.5, "полтора": 1.5,
+        "трохи": 0.5, "трішки": 0.5, "небагато": 0.5, "немного": 0.5, "чуть": 0.5,
     ]
+    /// Number words that never start a new part in dictated text ("a cup", "one" inside a phrase).
+    private static let quietNumbers: Set<String> = ["a", "an", "one"]
 
     enum Unit {
         case grams(Double)   // factor to grams/ml
@@ -22,126 +27,299 @@ public enum FoodTextParser {
     /// Unit word prefixes (lowercased, diacritics folded) and what they mean.
     private static let units: [(String, Unit)] = [
         ("кг", .grams(1000)), ("kg", .grams(1000)), ("г", .grams(1)), ("гр", .grams(1)), ("грам", .grams(1)), ("g", .grams(1)),
-        ("мл", .grams(1)), ("ml", .grams(1)), ("л", .grams(1000)), ("l", .grams(1000)),
+        ("мл", .grams(1)), ("ml", .grams(1)), ("мілілітр", .grams(1)), ("миллилитр", .grams(1)),
+        ("л", .grams(1000)), ("l", .grams(1000)), ("літр", .grams(1000)), ("литр", .grams(1000)), ("liter", .grams(1000)), ("litre", .grams(1000)),
         ("скибк", .portion), ("скибок", .portion), ("ломт", .portion), ("кус", .portion), ("slice", .portion),
         ("шт", .portion), ("pcs", .portion), ("piece", .portion), ("порці", .portion), ("порц", .portion), ("serving", .portion),
         ("склянк", .volume(250)), ("стакан", .volume(250)), ("glass", .volume(250)),
         ("чашк", .volume(250)), ("кружк", .volume(300)), ("cup", .volume(250)), ("mug", .volume(300)),
         ("пляшк", .volume(500)), ("бутылк", .volume(500)), ("bottle", .volume(500)),
-        ("ст.л", .volume(15)), ("ложк", .volume(15)), ("tbsp", .volume(15)), ("ч.л", .volume(5)), ("tsp", .volume(5)),
+        ("стл", .volume(15)), ("ложк", .volume(15)), ("tbsp", .volume(15)), ("чл", .volume(5)), ("tsp", .volume(5)),
     ]
+    private static let liquidUnits: Set<String> = ["мл", "ml", "л", "l"]
+    private static let liquidUnitPrefixes = ["літр", "литр", "liter", "litre", "мілілітр", "миллилитр"]
 
-    /// Words that start a sentence about a meal ("я з'їв на сніданок …") and are not food.
-    private static let leadingFillers: Set<String> = [
+    /// Words that start a sentence about a meal ("я з'їв на сніданок …") or carry no food.
+    private static let fillers: Set<String> = [
         "я", "i", "ми", "we", "з'їв", "з'їла", "з'їли", "з'їсти", "їв", "їла", "їли", "випив", "випила", "випили",
         "съел", "съела", "съели", "ел", "ела", "выпил", "выпила", "ate", "had", "drank", "eaten",
-        "на", "for", "сніданок", "обід", "вечерю", "перекус", "завтрак", "обед", "ужин", "breakfast", "lunch", "dinner",
-        "ще", "ещё", "еще", "also", "потім", "потом", "then",
+        "сніданок", "обід", "вечерю", "перекус", "завтрак", "обед", "ужин", "breakfast", "lunch", "dinner",
+        "ще", "ещё", "еще", "also", "потім", "потом", "then", "також", "тоже", "приблизно", "примерно", "about", "of",
     ]
 
-    /// A part the food base does not know (often a brand): words to look up online and how much.
+    /// "X з Y": X is the dish, Y what comes with it.
+    private static let connectors: Set<String> = ["з", "із", "зі", "с", "со", "with", "на"]
+
+    /// Everyday words the base names do not cover (folded prefixes → base key).
+    private static let aliases: [(String, String)] = [
+        ("бутерброд", "bread_white"), ("сендвіч", "bread_white"), ("сэндвич", "bread_white"), ("sandwich", "bread_white"),
+        ("тост", "bread_white"), ("toast", "bread_white"), ("батон", "bread_white"),
+        ("ковбас", "ham"), ("колбас", "ham"), ("сардельк", "sausage"),
+        ("творог", "cottage_cheese"),
+        ("цукр", "sugar"), ("цукор", "sugar"), ("сахар", "sugar"),
+        ("песто", "oil_olive"), ("pesto", "oil_olive"),
+        ("кофе", "coffee"), ("кофі", "coffee"), ("капучино", "coffee"), ("латте", "coffee"),
+        ("горіх", "walnuts"), ("орех", "walnuts"), ("кеш", "walnuts"),
+        ("хлоп", "granola"), ("пластівц", "granola"), ("хлопь", "granola"), ("cereal", "granola"), ("flakes", "granola"), ("мюсл", "granola"),
+        ("шоколад", "chocolate_milk"), ("каш", "oatmeal_cooked"), ("омлет", "egg_fried"),
+        ("картопл", "potato_boiled"), ("пюре", "potato_boiled"), ("макарон", "pasta_cooked"), ("спагет", "pasta_cooked"),
+        ("курк", "chicken_breast"), ("курят", "chicken_breast"), ("курин", "chicken_breast"), ("м'яс", "pork_loin"), ("мяс", "pork_loin"),
+    ]
+
+    /// Whole words only ("сир" is cheese, "сироп" is not).
+    private static let exactAliases: [String: String] = Dictionary(uniqueKeysWithValues:
+        ["сир", "сиру", "сиром", "сирі", "сира", "сирок", "сирком", "сыр", "сыра", "сыру", "сыром", "cheese"].map { ($0, "cheese_edam") })
+
+    /// A part with a brand (Latin words the base does not know): looked up online by the app.
     public struct UnknownPart: Sendable, Equatable {
-        /// Index of the item in `parseDetailed(_:).items`.
+        /// Index of the first item of this part in `parseDetailed(_:).items`.
         public var index: Int
+        /// How many items the part produced (a found product replaces them all).
+        public var span: Int
+        /// The brand words ("snickers").
         public var query: String
+        /// English name of what the base recognized in the part ("Granola"), to narrow the search.
+        public var hint: String?
         public var count: Double
         /// A weight or volume was given ("200 г"), so it wins over the product's serving.
         public var hasAmount: Bool
+        /// The user's words for the part.
+        public var text: String
+        public var grams: Double
+        public var liquid: Bool
     }
 
     public static func parse(_ text: String, source: Accuracy = .text) -> [DiaryItem] {
         parseDetailed(text, source: source).items
     }
 
-    /// Items in the order written, and which of them the food base did not know.
+    /// Items in the order written, and the parts with a brand to look up online. Items of a brand
+    /// part may still lack nutrients: `approximate` them when nothing is found.
     public static func parseDetailed(_ text: String, source: Accuracy = .text) -> (items: [DiaryItem], unknown: [UnknownPart]) {
-        // "1,5 кг" is a number, not two parts.
-        var parts = [text.replacingOccurrences(of: #"(\d),(\d)"#, with: "$1.$2", options: .regularExpression)]
-        for separator in separators {
-            parts = parts.flatMap { $0.components(separatedBy: separator) }
-        }
         var items: [DiaryItem] = []
         var unknown: [UnknownPart] = []
-        for raw in parts {
+        for raw in split(text) {
             guard let parsed = parsePart(raw, source: source) else { continue }
-            let (item, missing) = parsed
-            if var missing {
-                missing.index = items.count
-                unknown.append(missing)
+            if var brand = parsed.brand {
+                brand.index = items.count
+                brand.span = parsed.items.count
+                unknown.append(brand)
             }
-            items.append(item)
+            items += parsed.items
         }
         return (items, unknown)
     }
 
-    static func parsePart(_ raw: String, source: Accuracy) -> (DiaryItem, UnknownPart?)? {
-        let normalized = raw.replacingOccurrences(of: "[’ʼ`]", with: "'", options: .regularExpression)
-        var part = normalized.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+    // MARK: Splitting
+
+    /// Parts by commas and "і/та", sentence ends of dictation, and numbers that start a new food
+    /// ("… з сиром 1 круасан пів літра кави"), but not a number after a food ("сир 30 г").
+    static func split(_ text: String) -> [String] {
+        var normalized = text.replacingOccurrences(of: "[’ʼ`]", with: "'", options: .regularExpression)
+        // "ст.л." and "ч.л." keep their dots out of the sentence splitting below.
+        normalized = normalized.replacingOccurrences(of: #"(?i)\b(ст|ч)\.\s?л\.?"#, with: "$1л", options: .regularExpression)
+        // "1,5 кг" is a number, not two parts; "30г" is "30 г".
+        normalized = normalized.replacingOccurrences(of: #"(\d),(\d)"#, with: "$1.$2", options: .regularExpression)
+        normalized = normalized.replacingOccurrences(of: #"(?<!\d)[.!?]|[.!?](?!\d)"#, with: ",", options: .regularExpression)
+        normalized = normalized.replacingOccurrences(of: #"(\d)([^\d\s.,])"#, with: "$1 $2", options: .regularExpression)
+        var parts = [normalized]
+        for separator in separators {
+            parts = parts.flatMap { $0.components(separatedBy: separator) }
+        }
+        return parts.flatMap(splitOnNumbers)
+    }
+
+    private static func splitOnNumbers(_ part: String) -> [String] {
+        let words = part.split(whereSeparator: \.isWhitespace).map(String.init)
+        var chunks: [[String]] = [[]]
+        var hasName = false
+        for (index, word) in words.enumerated() {
+            let lower = clean(word)
+            if hasName, isNumber(lower), !quietNumbers.contains(lower), startsFood(after: index, in: words) {
+                while let last = chunks[chunks.count - 1].last, connectors.contains(clean(last)) {
+                    chunks[chunks.count - 1].removeLast()
+                }
+                chunks.append([])
+                hasName = false
+            }
+            chunks[chunks.count - 1].append(word)
+            if !isNumber(lower), unitFor(lower) == nil, !fillers.contains(lower), !connectors.contains(lower) { hasName = true }
+        }
+        return chunks.map { $0.joined(separator: " ") }
+    }
+
+    /// After a number: a food word, or a unit and then a food word.
+    private static func startsFood(after index: Int, in words: [String]) -> Bool {
+        var next = index + 1
+        if next < words.count, unitFor(clean(words[next])) != nil { next += 1 }
+        guard next < words.count else { return false }
+        let word = clean(words[next])
+        return !isNumber(word) && unitFor(word) == nil
+    }
+
+    private static func isNumber(_ word: String) -> Bool {
+        Double(word) != nil || numberWords[word] != nil
+    }
+
+    private static func clean(_ word: String) -> String {
+        word.lowercased().trimmingCharacters(in: .punctuationCharacters.subtracting(CharacterSet(charactersIn: "'.")))
+            .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+    }
+
+    // MARK: One part
+
+    struct Parsed {
+        var items: [DiaryItem]
+        var brand: UnknownPart?
+    }
+
+    static func parsePart(_ raw: String, source: Accuracy) -> Parsed? {
+        var part = raw.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
         // Drop "я з'їв на сніданок" in front of the food, keeping the user's own casing after it.
         while let first = part.split(whereSeparator: \.isWhitespace).first,
-              leadingFillers.contains(first.lowercased().trimmingCharacters(in: .punctuationCharacters.subtracting(CharacterSet(charactersIn: "'")))) {
+              fillers.contains(clean(String(first))) || connectors.contains(clean(String(first))) {
             part = String(part.dropFirst(first.count)).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
         }
         guard !part.isEmpty else { return nil }
-        // Split "30г" into "30 г" so numbers and units are separate words.
-        let spaced = part.replacingOccurrences(of: #"(\d)([^\d\s.,])"#, with: "$1 $2", options: .regularExpression)
-        var words = spaced.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
         var number: Double?
         var unit: Unit?
-        var nameWords: [String] = []
-        var index = 0
-        while index < words.count {
-            let word = words[index]
-            if number == nil, let value = Double(word.replacingOccurrences(of: ",", with: ".")) {
+        var liquid = false
+        var groups: [[String]] = [[]]
+        for word in part.split(whereSeparator: \.isWhitespace).map({ clean(String($0)) }) where !word.isEmpty {
+            if number == nil, let value = Double(word) {
                 number = value
             } else if number == nil, let value = numberWords[word] {
                 number = value
             } else if unit == nil, let found = unitFor(word) {
                 unit = found
-            } else {
-                nameWords.append(word)
+                if case .volume = found { liquid = true }
+                if liquidUnits.contains(word) || liquidUnitPrefixes.contains(where: word.hasPrefix) { liquid = true }
+            } else if connectors.contains(word) {
+                if !groups[groups.count - 1].isEmpty { groups.append([]) }
+            } else if !fillers.contains(word) {
+                groups[groups.count - 1].append(word)
             }
-            index += 1
         }
-        words = nameWords
-        let name = words.joined(separator: " ")
-        guard !name.isEmpty else { return nil }
+        groups.removeAll { $0.isEmpty }
+        guard !groups.isEmpty else { return nil }
         let count = number ?? 1
-        if let food = FoodBase.bestMatch(name) {
-            let grams: Double
-            switch unit {
-            case .grams(let factor)?: grams = count * factor
-            case .volume(let ml)?: grams = count * ml
-            case .portion?, nil: grams = count * food.portionGrams
+        let name = displayName(part)
+        let explicit: Double?
+        var perPortion = true
+        switch unit {
+        case .grams(let factor)?: explicit = count * factor; perPortion = false
+        case .volume(let ml)?: explicit = count * ml; perPortion = false
+        case .portion?, nil: explicit = nil
+        }
+
+        var foods: [BaseFood] = []
+        var leftovers: [String] = []
+        for group in groups {
+            let matched = match(group)
+            for food in matched.foods where !foods.contains(where: { $0.key == food.key || ($0.group == "nuts" && food.group == "nuts") }) {
+                foods.append(food)
             }
-            var item = food.item(grams: grams, source: source)
-            item.name = displayName(part, fallback: food.name)
-            return (item, nil)
+            leftovers += matched.leftovers
         }
-        let grams: Double
-        switch unit {
-        case .grams(let factor)?: grams = count * factor
-        case .volume(let ml)?: grams = count * ml
-        case .portion?, nil: grams = 100 * count
+        let brandWords = leftovers.filter { $0.range(of: "[a-z]", options: .regularExpression) != nil }
+
+        var items: [DiaryItem] = []
+        if let primary = foods.first {
+            var item = primary.item(grams: explicit ?? count * primary.portionGrams, source: source)
+            item.name = name
+            items.append(item)
+            for food in foods.dropFirst() {
+                // "кава з молоком" is a splash of milk, not a glass.
+                let portion = primary.drink ? min(food.portionGrams, 50) : food.portionGrams
+                items.append(food.item(grams: (perPortion ? count : 1) * portion, source: source))
+            }
+        } else {
+            let unknown = DiaryItem(name: name, grams: explicit ?? 100 * count, source: .manual)
+            items.append(brandWords.isEmpty ? approximate(unknown, drink: liquid) : unknown)
         }
-        let hasAmount: Bool
-        switch unit {
-        case .grams?, .volume?: hasAmount = true
-        case .portion?, nil: hasAmount = false
+
+        var brand: UnknownPart?
+        if !brandWords.isEmpty {
+            brand = UnknownPart(index: 0, span: items.count, query: brandWords.joined(separator: " "),
+                                hint: foods.first?.names["en"], count: count, hasAmount: explicit != nil, text: name,
+                                grams: explicit ?? 100 * count, liquid: liquid)
         }
-        return (DiaryItem(name: displayName(part, fallback: name), grams: grams, source: .manual),
-                UnknownPart(index: 0, query: name, count: count, hasAmount: hasAmount))
+        return Parsed(items: items, brand: brand)
     }
 
-    /// An unknown part completed with a product found online (Open Food Facts): the product's
+    /// The whole group as one food ("хліб житній", "молоко протеїн"), else word by word.
+    private static func match(_ group: [String]) -> (foods: [BaseFood], leftovers: [String]) {
+        if group.count == 1, let food = alias(group[0]) { return ([food], []) }
+        // As one food only when every word is in its name: "ковбасою сиром" is not "Сир кисломолочний".
+        if let food = FoodBase.bestMatch(group.joined(separator: " "), threshold: 0.75), covers(food, group) { return ([food], []) }
+        var foods: [BaseFood] = []
+        var leftovers: [String] = []
+        for word in group {
+            if let food = alias(word) ?? FoodBase.bestMatch(word, threshold: 0.75) {
+                if !foods.contains(where: { $0.key == food.key }) { foods.append(food) }
+            } else {
+                leftovers.append(word)
+            }
+        }
+        return (foods, leftovers)
+    }
+
+    private static func covers(_ food: BaseFood, _ group: [String]) -> Bool {
+        let names = food.names.values.flatMap { FoodBase.words($0) }
+        return FoodBase.words(group.joined(separator: " ")).allSatisfy { word in names.contains { FoodBase.sameWord(word, $0) } }
+    }
+
+    private static func alias(_ word: String) -> BaseFood? {
+        let folded = word.folding(options: [.diacriticInsensitive], locale: nil)
+        if let key = exactAliases[folded] { return FoodBase.food(key) }
+        for (prefix, key) in aliases where folded.hasPrefix(prefix) {
+            return FoodBase.food(key)
+        }
+        return nil
+    }
+
+    // MARK: Completing
+
+    /// A brand part completed with a product found online (Open Food Facts): the product's
     /// nutrients, the user's amount when given, else the product's serving (a whole package over
     /// 250 g is not a serving, so 100 g) times the count.
-    public static func resolve(_ item: DiaryItem, part: UnknownPart, with product: DiaryItem) -> DiaryItem {
+    public static func resolve(_ part: UnknownPart, with product: DiaryItem) -> DiaryItem {
         var resolved = product
-        resolved.id = item.id
-        resolved.name = "\(item.name) — \(product.name)"
-        resolved.grams = part.hasAmount ? item.grams : part.count * (product.grams <= 250 ? product.grams : 100)
+        resolved.id = 0
+        resolved.name = "\(part.text) — \(product.name)"
+        resolved.grams = part.hasAmount ? part.grams : part.count * (product.grams <= 250 ? product.grams : 100)
         return resolved
+    }
+
+    /// Nutrients for an item nothing recognized: an average mixed meal (≈ 200 kcal per 100 g), or
+    /// a sweetened drink when measured in a volume. Marked "≈" in the name for the user to correct.
+    /// Items that already have nutrients are returned unchanged.
+    public static func approximate(_ item: DiaryItem, drink: Bool = false) -> DiaryItem {
+        guard item.per100.isEmpty else { return item }
+        var copy = item
+        var per100 = Nutrients()
+        if drink {
+            per100[.kcal] = 40
+            per100[.protein] = 1
+            per100[.fat] = 0.5
+            per100[.carbs] = 9
+            per100[.sugars] = 8
+            per100[.fluid] = 90
+        } else {
+            per100[.kcal] = 200
+            per100[.protein] = 8
+            per100[.fat] = 9
+            per100[.saturatedFat] = 3
+            per100[.carbs] = 22
+            per100[.sugars] = 5
+            per100[.fiber] = 2
+            per100[.salt] = 1
+        }
+        copy.per100 = per100
+        copy.drink = drink
+        copy.source = .text
+        copy.name = item.name + " ≈"
+        return copy
     }
 
     private static func unitFor(_ word: String) -> Unit? {
@@ -154,9 +332,9 @@ public enum FoodTextParser {
     }
 
     /// The user's own words, capitalized, as the item name.
-    private static func displayName(_ part: String, fallback: String) -> String {
+    private static func displayName(_ part: String) -> String {
         let trimmed = part.trimmingCharacters(in: .whitespaces)
-        guard let first = trimmed.first else { return fallback }
+        guard let first = trimmed.first else { return trimmed }
         return first.uppercased() + trimmed.dropFirst()
     }
 }

@@ -297,51 +297,64 @@ struct FoodAITests {
 struct FoodTextParserTests {
     @Test func parsesEverydayDescriptions() throws {
         let items = FoodTextParser.parse("дві скибки хліба, сир 30г, огірок, чай із цукром")
-        #expect(items.count == 4)
-        #expect(items[0].foodKey == "bread_white")
+        #expect(items.map(\.foodKey) == ["bread_white", "cheese_edam", "cucumber", "tea_black", "sugar"])
         #expect(items[0].grams == 60)
         #expect(items[1].grams == 30)
-        #expect(items[1].foodKey != nil)
-        #expect(items[2].foodKey == "cucumber")
         #expect(items[2].grams == 150)
-        #expect(items[3].foodKey == "tea_black")
-        #expect(items[3].drink)
+        #expect(items[3].drink && items[3].name == "Чай із цукром")
         #expect(items.allSatisfy { $0.source == .text })
     }
 
-    @Test func unitsAndUnknownFoods() {
-        let items = FoodTextParser.parse("склянка молока; 1,5 кг кавуна\nщось дивне 200 г")
-        #expect(items.count == 3)
+    @Test func unitsAndUnknownFoodsGetAnApproximateValue() {
+        let items = FoodTextParser.parse("склянка молока; 1,5 кг кавуна\nщось дивне 200 г, якийсь напій 300 мл, сироп")
+        #expect(items.count == 5)
         #expect(items[0].foodKey?.hasPrefix("milk") == true)
         #expect(items[0].grams == 250)
         #expect(items[1].foodKey == "watermelon")
         #expect(items[1].grams == 1500)
-        #expect(items[2].foodKey == nil)
-        #expect(items[2].grams == 200)
-        #expect(items[2].per100.isEmpty)
-        #expect(items[2].source == .manual)
+        #expect(items[2].foodKey == nil && items[2].grams == 200 && items[2].per100[.kcal] == 200 && items[2].name.hasSuffix("≈"))
+        #expect(items[3].drink && items[3].per100[.kcal] == 40)
+        #expect(items[4].foodKey != "cheese_edam")
+        #expect(items.allSatisfy { !$0.per100.isEmpty })
         #expect(FoodTextParser.parse("  ,  ").isEmpty)
     }
 
-    @Test func sentencesAndBrandsForOnlineLookup() throws {
-        let parsed = FoodTextParser.parseDetailed("Я з’їв на сніданок дві скибки хліба та Tatranky 40 г, 2 Kinder Bueno")
-        #expect(parsed.items.count == 3)
-        #expect(parsed.items[0].foodKey == "bread_white")
-        #expect(parsed.items[0].name == "Дві скибки хліба")
-        #expect(parsed.unknown.map(\.index) == [1, 2])
-        let eidam = parsed.unknown[0]
-        #expect(eidam.query == "tatranky" && eidam.hasAmount && eidam.count == 40)
-        let bueno = parsed.unknown[1]
-        #expect(bueno.query == "kinder bueno" && !bueno.hasAmount && bueno.count == 2)
+    /// A dictated description without commas, as typed on the phone.
+    @Test func dictatedMealIsSplitIntoFoodsWithNutrients() {
+        let text = "Я з'їв 2 бутерброди з ковбасою сиром і песто 1 круасан з шоколадом пів літра кофе з молоком з 1 ложкою цукру молоко протеїн трохи йогурт з горіхами кеш'ю"
+        let parsed = FoodTextParser.parseDetailed(text)
+        let keys = parsed.items.map(\.foodKey)
+        #expect(parsed.unknown.isEmpty)
+        #expect(parsed.items.allSatisfy { !$0.per100.isEmpty })
+        #expect(keys.starts(with: ["bread_white", "ham", "cheese_edam"]))
+        #expect(parsed.items[0].grams == 60 && parsed.items[1].grams == 40 && parsed.items[2].grams == 40)
+        #expect(keys.contains("oil_olive") && keys.contains("croissant") && keys.contains("chocolate_milk"))
+        let coffee = parsed.items.first { $0.foodKey == "coffee" }
+        #expect(coffee?.grams == 500)
+        #expect(parsed.items.first { $0.foodKey == "sugar" }?.grams == 15)
+        #expect(parsed.items.first { $0.foodKey?.hasPrefix("yogurt") == true }?.grams == 75)
+        #expect(keys.filter { $0 == "walnuts" }.count == 1)
+    }
 
-        var product = DiaryItem(name: "Kinder Bueno (Ferrero)", grams: 43, source: .label)
-        product.per100[.kcal] = 572
-        let resolved = FoodTextParser.resolve(parsed.items[2], part: bueno, with: product)
-        #expect(resolved.grams == 86 && resolved.per100[.kcal] == 572 && resolved.source == .label)
-        #expect(resolved.name == "2 Kinder Bueno — Kinder Bueno (Ferrero)")
+    @Test func brandsAreLeftForTheOnlineLookup() throws {
+        let parsed = FoodTextParser.parseDetailed("Tatranky 40 г, 2 хлопці Snickers")
+        #expect(parsed.items.count == 2 && parsed.unknown.count == 2)
+        let tatranky = parsed.unknown[0]
+        #expect(tatranky.query == "tatranky" && tatranky.hasAmount && tatranky.grams == 40 && tatranky.hint == nil)
+        #expect(parsed.items[0].per100.isEmpty)
+        let cereal = parsed.unknown[1]
+        #expect(cereal.query == "snickers" && cereal.hint == "Granola" && !cereal.hasAmount && cereal.count == 2)
+        #expect(parsed.items[1].foodKey == "granola")
+
+        var product = DiaryItem(name: "Snickers Cereal (Mars)", grams: 30, source: .label)
+        product.per100[.kcal] = 420
+        let resolved = FoodTextParser.resolve(cereal, with: product)
+        #expect(resolved.grams == 60 && resolved.per100[.kcal] == 420 && resolved.source == .label)
+        #expect(resolved.name == "2 хлопці Snickers — Snickers Cereal (Mars)")
         product.grams = 400 // a whole package is not a serving
-        #expect(FoodTextParser.resolve(parsed.items[2], part: bueno, with: product).grams == 200)
-        #expect(FoodTextParser.resolve(parsed.items[1], part: eidam, with: product).grams == 40)
+        #expect(FoodTextParser.resolve(cereal, with: product).grams == 200)
+        #expect(FoodTextParser.resolve(tatranky, with: product).grams == 40)
+        #expect(FoodTextParser.approximate(parsed.items[0]).per100[.kcal] == 200)
     }
 }
 

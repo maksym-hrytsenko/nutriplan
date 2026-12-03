@@ -330,11 +330,20 @@ final class DiaryModel {
         estimation = .processing(photo: false, refining: false)
         Task {
             var items = parsed.items
-            for part in parsed.unknown.prefix(5) {
-                if let product = await searchProducts(part.query).first {
-                    items[part.index] = FoodTextParser.resolve(items[part.index], part: part, with: product)
+            // Replaced from the last part back, so earlier indices stay valid.
+            for part in parsed.unknown.prefix(5).reversed() {
+                let range = part.index..<(part.index + part.span)
+                var product: DiaryItem?
+                if let hint = part.hint { product = await searchProducts(part.query + " " + hint).first }
+                if product == nil { product = await searchProducts(part.query).first }
+                if let product {
+                    items.replaceSubrange(range, with: [FoodTextParser.resolve(part, with: product)])
+                } else {
+                    items.replaceSubrange(range, with: items[range].map { FoodTextParser.approximate($0, drink: part.liquid) })
                 }
             }
+            // Nothing found online: still an approximate value, never an item without nutrients.
+            items = items.map { FoodTextParser.approximate($0) }
             guard estimation != nil else { return } // cancelled meanwhile
             showOnDevice(note, items: items)
         }
