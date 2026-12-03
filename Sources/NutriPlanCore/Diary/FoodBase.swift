@@ -17,8 +17,27 @@ public struct BaseFood: Hashable, Sendable, Identifiable, Decodable {
     public var fruitVeg: Bool
     public var drink: Bool
     public var per100: Nutrients
+    /// Accuracy of items of this food; nil for the bundled base (`.database`, or what the caller passes).
+    public var accuracy: Accuracy?
+
+    public static let userGroup = "user"
 
     public var id: String { key }
+
+    public init(key: String, fdcID: Int = 0, group: String, names: [String: String], portionGrams: Double, portion: String = "serving",
+                nova: Int = 0, fruitVeg: Bool = false, drink: Bool, per100: Nutrients, accuracy: Accuracy? = nil) {
+        self.key = key
+        self.fdcID = fdcID
+        self.group = group
+        self.names = names
+        self.portionGrams = portionGrams
+        self.portion = portion
+        self.nova = nova
+        self.fruitVeg = fruitVeg
+        self.drink = drink
+        self.per100 = per100
+        self.accuracy = accuracy
+    }
 
     enum CodingKeys: String, CodingKey {
         case key, group, names, portion, nova, drink, per100
@@ -34,8 +53,8 @@ public struct BaseFood: Hashable, Sendable, Identifiable, Decodable {
 
     /// A diary item of this food.
     public func item(grams: Double? = nil, source: Accuracy = .database) -> DiaryItem {
-        DiaryItem(name: name, grams: grams ?? portionGrams, per100: per100, nova: nova, fruitVeg: fruitVeg,
-                  drink: drink, source: source, foodKey: key)
+        DiaryItem(name: name, grams: grams ?? portionGrams, per100: per100, nova: nova > 0 ? nova : nil, fruitVeg: fruitVeg,
+                  drink: drink, source: accuracy ?? source, foodKey: key)
     }
 }
 
@@ -102,7 +121,7 @@ public enum FoodBase {
     }
 
     /// Lowercased words without diacritics.
-    static func words(_ text: String) -> [String] {
+    public static func words(_ text: String) -> [String] {
         text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
             .components(separatedBy: CharacterSet.letters.inverted)
             .filter { $0.count >= 2 }
@@ -111,7 +130,7 @@ public enum FoodBase {
     /// Two forms of one word: one is the start of the other ("хліб"/"хліба"), or they share a
     /// beginning of at least 3 letters covering 70 % of the shorter ("яйця"/"яйце",
     /// "молока"/"молоко"), but not "гречка"/"греческий".
-    static func sameWord(_ a: String, _ b: String) -> Bool {
+    public static func sameWord(_ a: String, _ b: String) -> Bool {
         if a == b { return true }
         let shorter = min(a.count, b.count)
         guard shorter >= 2 else { return false }

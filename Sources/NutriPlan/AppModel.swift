@@ -156,7 +156,7 @@ final class AppModel {
         settingsRevision += 1
         reload()
         diary.reload()
-        if !library.isEmpty { _ = try? backups.writeDaily(library, diary: allDiaryEntries) }
+        if !library.isEmpty { _ = try? backups.writeDaily(library, diary: allDiaryEntries, userFoods: allUserFoods) }
         await Reminders.update(model: self)
         await diary.updateWaterReminder()
     }
@@ -417,22 +417,24 @@ final class AppModel {
 
     // MARK: Backups and import
 
-    func backupData() throws -> Data { try Backup(library: library, diary: allDiaryEntries).encoded() }
+    func backupData() throws -> Data { try Backup(library: library, diary: allDiaryEntries, userFoods: allUserFoods).encoded() }
 
     /// The whole diary for backups (photos are not included).
     var allDiaryEntries: [DiaryEntry] { (try? store?.allDiaryEntries()) ?? [] }
+    var allUserFoods: [UserFood] { (try? store?.userFoods()) ?? [] }
 
     /// Replaces all data with a backup file; the current data is saved first.
     func restore(from data: Data) {
         do {
             let backup = try Backup.decode(data)
             if !library.isEmpty {
-                try backups.write(library, diary: allDiaryEntries, name: "before-restore-\(Int(Date().timeIntervalSince1970)).\(Backup.fileExtension)")
+                try backups.write(library, diary: allDiaryEntries, userFoods: allUserFoods, name: "before-restore-\(Int(Date().timeIntervalSince1970)).\(Backup.fileExtension)")
             }
             let restored: Bool? = write { store in
                 try store.replaceAll(with: backup.library)
                 // Files made before the diary have none: the current diary stays.
                 if let diary = backup.diary { try store.replaceDiary(with: diary) }
+                if let foods = backup.userFoods { try store.replaceUserFoods(with: foods) }
                 return true
             }
             if restored != nil {
@@ -518,7 +520,7 @@ final class AppModel {
         guard let update = pendingUpdate else { return }
         pendingUpdate = nil
         if !library.isEmpty {
-            _ = try? backups.write(library, diary: allDiaryEntries, name: "before-update-\(Int(Date().timeIntervalSince1970)).\(Backup.fileExtension)")
+            _ = try? backups.write(library, diary: allDiaryEntries, userFoods: allUserFoods, name: "before-update-\(Int(Date().timeIntervalSince1970)).\(Backup.fileExtension)")
         }
         guard let summary = write({ try $0.apply(update) }) else { return }
         if let order = library.orders.first, !awaitsOrderPhoto(order) {

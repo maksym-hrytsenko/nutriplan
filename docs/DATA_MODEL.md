@@ -1,6 +1,6 @@
 # Схема даних
 
-SQLite-файл `nutriplan.sqlite` у `context.storageDirectory` (у хабі — `Application Support/Modules/nutriplan/`). Версія схеми — `PRAGMA user_version` (`NutriStore.schemaVersion`, зараз 2; міграції за версією, старі бази оновлюються самі). Таблиці повторюють модель бота ([BOT_SPEC.md §3](BOT_SPEC.md)); додані поля позначено **(дод.)**.
+SQLite-файл `nutriplan.sqlite` у `context.storageDirectory` (у хабі — `Application Support/Modules/nutriplan/`). Версія схеми — `PRAGMA user_version` (`NutriStore.schemaVersion`, зараз 3; міграції за версією, старі бази оновлюються самі). Таблиці повторюють модель бота ([BOT_SPEC.md §3](BOT_SPEC.md)); додані поля позначено **(дод.)**.
 
 ```
 products 1—N recipe_ingredients N—1 recipes
@@ -10,6 +10,7 @@ analyses (order_ids — список id замовлень)
 diary_entries 1—N diary_items N—1 products (необов'язково)
 diary_entries N—1 recipes (необов'язково)
 ai_cache (відповіді ШІ й Open Food Facts за ключем входу)
+user_foods (мої продукти: вивчені з описів, з етикеток, додані вручну)
 ```
 
 ## products
@@ -56,6 +57,7 @@ ai_cache (відповіді ШІ й Open Food Facts за ключем вход�
 - `diary_entries`: `id`, `eaten_at` (ISO 8601), `day` (`yyyy-MM-dd`, локальна дата для вибірок за днями), `meal` (`breakfast`/`lunch`/`dinner`/`snack`/`drinks`), `title`, `note?`, `recipe_id?` (`SET NULL`), `photo?` (файл у `DiaryPhotos/`), `favorite`, `created_at`.
 - `diary_items`: `entry_id` (каскадне видалення), `position`, `name`, `grams` (мл для напоїв), `per100` (JSON `{"kcal": …, "protein": …}`, відсутній ключ = невідомо), `nova?` (1–4), `fruit_veg`, `drink`, `source` (`label`/`database`/`recipe`/`photo`/`text`/`manual`), `food_key?` (ключ бази), `product_id?` (`SET NULL`), `barcode?`. Редагування запису переписує його продукти повністю.
 - `ai_cache`: `key` PK (SHA-256 моделі, версії промту, мови, тексту й фото; для штрихкодів `off:<код>`), `kind` (`photo`/`text`/`off`), `model`, `created_at`, `answer` (відповідь дослівно), `input_tokens`, `output_tokens`, `cost_usd`. Повторний такий самий запит береться звідси без оплати; `photo` і `text` рахуються в денний ліміт і витрати місяця.
+- `user_foods` **(дод., схема 3)**: `id` PK, `name` (слова з опису, напр. «Хлопці snickers»; одна назва — один запис без урахування регістру й діакритики), `per100` (JSON поживних речовин на 100 г/мл), `portion_g` (звичайна порція), `drink`, `origin` (`ai` / `online` / `label` / `manual`), `updated_at`. Розбір опису зіставляє їх раніше за вбудовану базу. Входять у резервну копію (`user_foods`; старі файли без поля не змінюють поточні).
 
 ## Налаштування (`context.defaults`)
 

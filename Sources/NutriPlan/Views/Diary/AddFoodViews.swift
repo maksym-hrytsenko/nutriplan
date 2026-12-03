@@ -232,7 +232,7 @@ struct EstimateReviewView: View {
                                     Text(part.gramsMin == part.gramsMax ? "\(Format.number(part.item.grams)) \(unit)"
                                          : "\(Format.number(part.gramsMin))–\(Format.number(part.gramsMax)) \(unit)")
                                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                    if part.item.foodKey != nil { AccuracyBadge(accuracy: .database) }
+                                    if part.item.source != .manual { AccuracyBadge(accuracy: part.item.source) }
                                 }
                             }
                             Spacer()
@@ -262,8 +262,11 @@ struct EstimateReviewView: View {
                 if diary.canRefine(draft) {
                     Button(L("nutriplan.diary.refine", diary.mainModel.title), systemImage: "sparkles") { diary.refine() }
                 }
+                if draft.model == nil, diary.aiReady, let note = draft.note, !note.isEmpty {
+                    Button(L("nutriplan.diary.wholeWithAI"), systemImage: "sparkles") { diary.estimateWithAI(text: note) }
+                }
             } footer: {
-                Text(sourceText)
+                Text(footerText(current))
             }
         }
         .listStyle(.insetGrouped)
@@ -276,6 +279,17 @@ struct EstimateReviewView: View {
         let low = Format.number(range.lowerBound.rounded(), maxFractionDigits: 0)
         let high = Format.number(range.upperBound.rounded(), maxFractionDigits: 0)
         return low == high ? low : "\(low)–\(high)"
+    }
+
+    private func footerText(_ variant: FoodEstimate.Variant?) -> String {
+        var lines = [sourceText]
+        if draft.model == nil, !diary.lastLearned.isEmpty {
+            lines.append(L("nutriplan.diary.learned", diary.lastLearned.joined(separator: ", ")))
+        }
+        if draft.model == nil, variant?.items.contains(where: { $0.item.name.hasSuffix("≈") }) == true {
+            lines.append(L("nutriplan.diary.approxHint"))
+        }
+        return lines.joined(separator: "\n")
     }
 
     private var sourceText: String {
@@ -514,11 +528,37 @@ struct BaseSearchView: View {
     @State private var online: [DiaryItem]?
     @State private var onlineQuery = ""
     @State private var searching = false
+    @State private var editing: UserFood?
 
     var body: some View {
         let products = model.activeProducts.filter { $0.hasNutrition && (query.isEmpty || IngredientMatcher.bestMatch(for: query, in: [$0], threshold: 0.3) != nil) }
         let foods = FoodBase.search(query, limit: query.isEmpty ? 200 : 40)
+        let queryWords = FoodBase.words(query)
+        let own = diary.userFoods.filter { food in
+            let names = FoodBase.words(food.name)
+            return query.isEmpty || food.name.localizedCaseInsensitiveContains(query)
+                || queryWords.allSatisfy { word in names.contains { FoodBase.sameWord(word, $0) } }
+        }
         List {
+            Section {
+                ForEach(own) { food in
+                    HStack {
+                        Button { onPick(food.item()) } label: {
+                            FoodRow(name: food.name, kcal: food.per100[.kcal],
+                                    detail: L("nutriplan.food.origin.\(food.origin.rawValue)") + " · \(Format.number(food.portionGrams)) \(food.drink ? L("nutriplan.unit.ml") : L("nutriplan.unit.g"))")
+                        }
+                        Button { editing = food } label: { Image(systemName: "pencil.circle") }
+                            .buttonStyle(.borderless)
+                    }
+                }
+                Button(L("nutriplan.food.add"), systemImage: "plus.circle") {
+                    editing = UserFood(name: query.trimmingCharacters(in: .whitespaces))
+                }
+            } header: {
+                Text(L("nutriplan.food.mine"))
+            } footer: {
+                Text(L("nutriplan.food.mineFooter"))
+            }
             if !products.isEmpty {
                 Section(L("nutriplan.diary.myProducts")) {
                     ForEach(products.prefix(20)) { product in
@@ -567,7 +607,10 @@ struct BaseSearchView: View {
             }
         }
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("nutriplan.diary.searchFood"))
-        .onSubmit(of: .search) { if foods.isEmpty && products.isEmpty { searchOnline() } }
+        .onSubmit(of: .search) { if foods.isEmpty && products.isEmpty && own.isEmpty { searchOnline() } }
+        .sheet(item: $editing) { food in
+            NavigationStack { UserFoodEditor(food: food) }
+        }
         .navigationTitle(L("nutriplan.diary.base"))
         .navigationBarTitleDisplayMode(.inline)
     }

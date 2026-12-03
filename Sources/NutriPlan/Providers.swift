@@ -107,6 +107,27 @@ struct OnDeviceRecipeRecognizer: RecipeRecognizer {
     }
 }
 
+/// Text lines of a photo (Vision on the device, top to bottom), e.g. a nutrition label.
+enum TextRecognizer {
+    static func lines(imageJPEG: Data) async throws -> [String] {
+        guard let image = UIImage(data: imageJPEG)?.cgImage else { return [] }
+        return try await Task.detached(priority: .userInitiated) {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            request.automaticallyDetectsLanguage = true
+            request.recognitionLanguages = ["cs-CZ", "uk-UA", "ru-RU", "en-US", "de-DE"]
+            try VNImageRequestHandler(cgImage: image).perform([request])
+            // Rows top to bottom, left to right within a row, so a value follows its name.
+            let observations = (request.results ?? []).sorted {
+                abs($0.boundingBox.midY - $1.boundingBox.midY) > 0.01 ? $0.boundingBox.midY > $1.boundingBox.midY
+                    : $0.boundingBox.minX < $1.boundingBox.minX
+            }
+            return observations.compactMap { $0.topCandidates(1).first?.string }
+        }.value
+    }
+}
+
 enum ImageTools {
     /// JPEG no larger than `maxSide` px: enough for reading text, cheaper to send.
     static func preparedJPEG(_ data: Data, maxSide: CGFloat = 1568) -> Data? {

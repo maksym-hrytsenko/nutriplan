@@ -6,7 +6,7 @@ import NutriPlanCore
 /// The whole library is small (hundreds of products), so reads load it at once.
 public final class NutriStore: @unchecked Sendable {
     public static let fileName = "nutriplan.sqlite"
-    public static let schemaVersion = 2
+    public static let schemaVersion = 3
 
     public let database: SQLiteDatabase
     public let directory: URL
@@ -145,6 +145,21 @@ public final class NutriStore: @unchecked Sendable {
             CREATE INDEX IF NOT EXISTS idx_diary_items_entry ON diary_items(entry_id);
             CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode);
             PRAGMA user_version = 2;
+            """)
+        }
+        if version < 3 {
+            // The user's own foods: learned from Open Food Facts or the AI, typed, or read from labels.
+            try database.execute("""
+            CREATE TABLE IF NOT EXISTS user_foods (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                per100 TEXT NOT NULL DEFAULT '{}',
+                portion_g REAL NOT NULL DEFAULT 100,
+                drink INTEGER NOT NULL DEFAULT 0,
+                origin TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            PRAGMA user_version = 3;
             """)
         }
     }
@@ -526,21 +541,21 @@ public struct BackupManager: Sendable {
 
     /// Writes today's automatic backup unless it exists (or always with `force`).
     @discardableResult
-    public func writeDaily(_ library: Library, diary: [DiaryEntry] = [], date: Date = Date(), force: Bool = false) throws -> URL? {
+    public func writeDaily(_ library: Library, diary: [DiaryEntry] = [], userFoods: [UserFood] = [], date: Date = Date(), force: Bool = false) throws -> URL? {
         let url = directory.appendingPathComponent(Self.dayName(date))
         if !force, FileManager.default.fileExists(atPath: url.path) { return nil }
-        return try write(library, diary: diary, to: url)
+        return try write(library, diary: diary, userFoods: userFoods, to: url)
     }
 
     /// Writes a backup file with the given name (e.g. before replacing data on import).
     @discardableResult
-    public func write(_ library: Library, diary: [DiaryEntry] = [], name: String) throws -> URL {
-        try write(library, diary: diary, to: directory.appendingPathComponent(name))
+    public func write(_ library: Library, diary: [DiaryEntry] = [], userFoods: [UserFood] = [], name: String) throws -> URL {
+        try write(library, diary: diary, userFoods: userFoods, to: directory.appendingPathComponent(name))
     }
 
-    private func write(_ library: Library, diary: [DiaryEntry], to url: URL) throws -> URL {
+    private func write(_ library: Library, diary: [DiaryEntry], userFoods: [UserFood], to url: URL) throws -> URL {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try Backup(library: library, diary: diary).encoded().write(to: url, options: .atomic)
+        try Backup(library: library, diary: diary, userFoods: userFoods).encoded().write(to: url, options: .atomic)
         prune()
         return url
     }

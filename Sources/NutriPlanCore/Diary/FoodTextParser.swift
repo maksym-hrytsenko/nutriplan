@@ -3,8 +3,9 @@ import Foundation
 /// Free text → diary items on the device, without AI: "дві скибки хліба, сир 30 г, огірок,
 /// чай із цукром", also dictated text without commas ("2 бутерброди з ковбасою і сиром 1 круасан
 /// пів літра кави з молоком"). Each part is matched to the food base and "X з Y" becomes X plus Y.
-/// Parts with a brand (Latin words the base does not know) are left for an online lookup; any
-/// other unknown part gets an approximate average (`approximate`), so every item has nutrients.
+/// The user's own foods (`UserFood`) are matched first. Parts nothing knows are returned as
+/// lookups: brands (Latin words) for Open Food Facts, the rest for the AI; `approximate` gives
+/// whatever stays unknown an average, so every item has nutrients.
 public enum FoodTextParser {
     private static let separators = [",", ";", "\n", " і ", " й ", " та ", " и ", " and ", " + ", " а також ", " а еще "]
 
@@ -70,13 +71,17 @@ public enum FoodTextParser {
     private static let exactAliases: [String: String] = Dictionary(uniqueKeysWithValues:
         ["сир", "сиру", "сиром", "сирі", "сира", "сирок", "сирком", "сыр", "сыра", "сыру", "сыром", "cheese"].map { ($0, "cheese_edam") })
 
-    /// A part with a brand (Latin words the base does not know): looked up online by the app.
+    /// A part to look up: a brand (Open Food Facts, then the AI) or a food nothing knows (the AI).
     public struct UnknownPart: Sendable, Equatable {
+        /// Latin words the bases do not know.
+        public var brand: Bool
+        /// The food words of the part without amounts ("хлопці snickers"): the name it is learned under.
+        public var name: String
         /// Index of the first item of this part in `parseDetailed(_:).items`.
         public var index: Int
         /// How many items the part produced (a found product replaces them all).
         public var span: Int
-        /// The brand words ("snickers").
+        /// Words to search online: the brand words ("snickers"), or the food words.
         public var query: String
         /// English name of what the base recognized in the part ("Granola"), to narrow the search.
         public var hint: String?
@@ -89,17 +94,23 @@ public enum FoodTextParser {
         public var liquid: Bool
     }
 
-    public static func parse(_ text: String, source: Accuracy = .text) -> [DiaryItem] {
-        parseDetailed(text, source: source).items
+    /// Items with nutrients for every part, without any lookup (unknown parts approximated).
+    public static func parse(_ text: String, source: Accuracy = .text, userFoods: [BaseFood] = []) -> [DiaryItem] {
+        let parsed = parseDetailed(text, source: source, userFoods: userFoods)
+        var items = parsed.items
+        for part in parsed.unknown {
+            for index in part.index..<(part.index + part.span) { items[index] = approximate(items[index], drink: part.liquid) }
+        }
+        return items
     }
 
-    /// Items in the order written, and the parts with a brand to look up online. Items of a brand
-    /// part may still lack nutrients: `approximate` them when nothing is found.
-    public static func parseDetailed(_ text: String, source: Accuracy = .text) -> (items: [DiaryItem], unknown: [UnknownPart]) {
+    /// Items in the order written, and the parts to look up. Items of such a part may lack
+    /// nutrients: `approximate` them when the lookup finds nothing.
+    public static func parseDetailed(_ text: String, source: Accuracy = .text, userFoods: [BaseFood] = []) -> (items: [DiaryItem], unknown: [UnknownPart]) {
         var items: [DiaryItem] = []
         var unknown: [UnknownPart] = []
         for raw in split(text) {
-            guard let parsed = parsePart(raw, source: source) else { continue }
+            guard let parsed = parsePart(raw, source: source, userFoods: userFoods) else { continue }
             if var brand = parsed.brand {
                 brand.index = items.count
                 brand.span = parsed.items.count
@@ -173,7 +184,7 @@ public enum FoodTextParser {
         var brand: UnknownPart?
     }
 
-    static func parsePart(_ raw: String, source: Accuracy) -> Parsed? {
+    static func parsePart(_ raw: String, source: Accuracy, userFoods: [BaseFood] = []) -> Parsed? {
         var part = raw.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
         // Drop "я з'їв на сніданок" in front of the food, keeping the user's own casing after it.
         while let first = part.split(whereSeparator: \.isWhitespace).first,
@@ -215,7 +226,7 @@ public enum FoodTextParser {
         var foods: [BaseFood] = []
         var leftovers: [String] = []
         for group in groups {
-            let matched = match(group)
+            let matched = match(group, userFoods: userFoods)
             for food in matched.foods where !foods.contains(where: { $0.key == food.key || ($0.group == "nuts" && food.group == "nuts") }) {
                 foods.append(food)
             }
@@ -234,13 +245,14 @@ public enum FoodTextParser {
                 items.append(food.item(grams: (perPortion ? count : 1) * portion, source: source))
             }
         } else {
-            let unknown = DiaryItem(name: name, grams: explicit ?? 100 * count, source: .manual)
-            items.append(brandWords.isEmpty ? approximate(unknown, drink: liquid) : unknown)
+            items.append(DiaryItem(name: name, grams: explicit ?? 100 * count, source: .manual))
         }
 
         var brand: UnknownPart?
-        if !brandWords.isEmpty {
-            brand = UnknownPart(index: 0, span: items.count, query: brandWords.joined(separator: " "),
+        let foodWords = groups.flatMap { $0 }.joined(separator: " ")
+        if !brandWords.isEmpty || foods.isEmpty {
+            brand = UnknownPart(brand: !brandWords.isEmpty, name: foodWords, index: 0, span: items.count,
+                                query: brandWords.isEmpty ? foodWords : brandWords.joined(separator: " "),
                                 hint: foods.first?.names["en"], count: count, hasAmount: explicit != nil, text: name,
                                 grams: explicit ?? 100 * count, liquid: liquid)
         }
@@ -248,7 +260,19 @@ public enum FoodTextParser {
     }
 
     /// The whole group as one food ("хліб житній", "молоко протеїн"), else word by word.
-    private static func match(_ group: [String]) -> (foods: [BaseFood], leftovers: [String]) {
+    private static func match(_ group: [String], userFoods: [BaseFood]) -> (foods: [BaseFood], leftovers: [String]) {
+        // The user's own food whose whole name is in the group ("хліба" → their "Хліб" from a label).
+        let own = userFoods.filter { food in
+            let words = FoodBase.words(food.name)
+            return !words.isEmpty && words.allSatisfy { word in group.contains { FoodBase.sameWord(FoodBase.words($0).first ?? $0, word) } }
+        }.max { FoodBase.words($0.name).count < FoodBase.words($1.name).count }
+        if let own {
+            let used = FoodBase.words(own.name)
+            let rest = group.filter { word in !used.contains { FoodBase.sameWord(FoodBase.words(word).first ?? word, $0) } }
+            guard !rest.isEmpty else { return ([own], []) }
+            let more = match(rest, userFoods: [])
+            return ([own] + more.foods.filter { $0.key != own.key }, more.leftovers)
+        }
         if group.count == 1, let food = alias(group[0]) { return ([food], []) }
         // As one food only when every word is in its name: "ковбасою сиром" is not "Сир кисломолочний".
         if let food = FoodBase.bestMatch(group.joined(separator: " "), threshold: 0.75), covers(food, group) { return ([food], []) }

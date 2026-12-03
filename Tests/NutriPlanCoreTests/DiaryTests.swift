@@ -358,6 +358,50 @@ struct FoodTextParserTests {
     }
 }
 
+struct UserFoodTests {
+    private func food(_ name: String, kcal: Double, portion: Double = 100) -> UserFood {
+        var per100 = Nutrients()
+        per100[.kcal] = kcal
+        return UserFood(id: 7, name: name, per100: per100, portionGrams: portion, origin: .label)
+    }
+
+    @Test func ownFoodsWinOverTheBaseAndAreLookedUpNoMore() {
+        let own = [food("Хліб", kcal: 230, portion: 40), food("Хлопці Snickers", kcal: 410, portion: 30)]
+        let parsed = FoodTextParser.parseDetailed("2 скибки хліба, 2 хлопці Snickers, кімчі", userFoods: own.map(\.baseFood))
+        #expect(parsed.items[0].foodKey == "user:7" && parsed.items[0].grams == 80 && parsed.items[0].source == .label)
+        #expect(parsed.items[1].per100[.kcal] == 410 && parsed.items[1].grams == 60)
+        // Only the part nothing knows is left for Open Food Facts or the AI, under its food words.
+        #expect(parsed.unknown.count == 1 && !parsed.unknown[0].brand && parsed.unknown[0].name == "кімчі")
+        #expect(FoodTextParser.parse("кімчі").first?.per100[.kcal] == 200)
+    }
+
+    @Test func aiComponentsCombineIntoOneFood() throws {
+        var bread = DiaryItem(name: "хліб", grams: 60, source: .text)
+        bread.per100[.kcal] = 250
+        bread.per100[.protein] = 9
+        var ham = DiaryItem(name: "шинка", grams: 40, source: .text)
+        ham.per100[.kcal] = 150
+        let one = try #require(DiaryItem.combined([bread, ham], name: "Бутерброд"))
+        #expect(one.grams == 100 && one.per100[.kcal] == 210)
+        #expect(abs((one.per100[.protein] ?? 0) - 5.4) < 0.001)
+        #expect(DiaryItem.combined([], name: "x") == nil)
+    }
+
+    @Test func readsANutritionLabel() {
+        let czech = ["Výživové údaje / 100 g", "Energetická hodnota 1046 kJ / 250 kcal", "Tuky 3,2 g",
+                     "z toho nasycené mastné kyseliny 0,6 g", "Sacharidy 45 g", "z toho cukry 4,1 g", "Vláknina 6 g",
+                     "Bílkoviny 9,5 g", "Sůl 1,2 g"]
+        let label = NutritionLabel.parse(lines: czech)
+        #expect(label[.kcal] == 250 && label[.fat] == 3.2 && label[.saturatedFat] == 0.6 && label[.carbs] == 45)
+        #expect(label[.sugars] == 4.1 && label[.fiber] == 6 && label[.protein] == 9.5 && label[.salt] == 1.2)
+
+        let english = ["Nutrition per 100g", "Energy 1500kJ", "Saturated fat 2g", "Fat 10g", "Carbohydrate 60g", "Protein 7g"]
+        let other = NutritionLabel.parse(lines: english)
+        #expect(other[.kcal] == 359 && other[.fat] == 10 && other[.saturatedFat] == 2 && other[.protein] == 7)
+        #expect(NutritionLabel.parse(lines: ["Ingredients: wheat flour, water"]).isEmpty)
+    }
+}
+
 struct OpenFoodFactsTests {
     @Test func readsLabelData() throws {
         let data = try JSONSerialization.data(withJSONObject: [

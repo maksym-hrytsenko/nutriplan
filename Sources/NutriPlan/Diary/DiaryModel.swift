@@ -59,11 +59,36 @@ final class DiaryModel {
     var showAddFood = false
     private(set) var profile = NutritionProfile()
     @ObservationIgnored private var refineInput: (photo: Data?, text: String?)?
+    /// The user's own foods ("Мої продукти"): matched before the bundled base.
+    private(set) var userFoods: [UserFood] = []
+    /// Foods learned by the last description (shown under its review).
+    private(set) var lastLearned: [String] = []
 
     func attach(_ app: AppModel) {
         self.app = app
         loadProfile()
         reload()
+        reloadUserFoods()
+    }
+
+    // MARK: The user's own foods
+
+    func reloadUserFoods() {
+        userFoods = (try? store?.userFoods()) ?? []
+    }
+
+    func save(_ food: UserFood) {
+        var value = food
+        value.name = value.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.name.isEmpty else { return }
+        value.updatedAt = Date()
+        _ = try? store?.save(value)
+        reloadUserFoods()
+    }
+
+    func delete(_ food: UserFood) {
+        try? store?.deleteUserFood(id: food.id)
+        reloadUserFoods()
     }
 
     // MARK: Loading
@@ -277,8 +302,9 @@ final class DiaryModel {
 
     // MARK: Estimation
 
-    /// Photo and/or description → variants to review. Order of cost: cache, then the cheap model,
-    /// the main model only when needed. Without AI, descriptions are parsed on the device.
+    /// Photo and/or description → variants to review. A description alone is parsed on the device
+    /// first (own foods, the base); only what nothing knows goes to Open Food Facts and the AI, and
+    /// is learned. A photo goes to the AI: cache, then the cheap model, the main one only when needed.
     func estimate(photo: Data?, text: String?) {
         let note = text?.trimmingCharacters(in: .whitespacesAndNewlines)
         let jpeg = photo.flatMap { ImageTools.preparedJPEG($0, maxSide: CGFloat(FoodAI.photoMaxSide)) }
@@ -286,14 +312,28 @@ final class DiaryModel {
             estimation = .failed(L("nutriplan.recognize.badImage"))
             return
         }
-        guard aiReady else {
+        guard let jpeg else {
             guard let note, !note.isEmpty else {
-                estimation = .failed(L("nutriplan.diary.aiOffPhoto"))
+                estimation = .failed(L("nutriplan.diary.nothingFound"))
                 return
             }
             onDevice(note)
             return
         }
+        guard aiReady else {
+            estimation = .failed(L("nutriplan.diary.aiOffPhoto"))
+            return
+        }
+        askAI(jpeg: jpeg, note: note)
+    }
+
+    /// The whole description to the AI at once (variants, portions it reads from the wording).
+    func estimateWithAI(text: String) {
+        guard aiReady else { return }
+        askAI(jpeg: nil, note: text.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private func askAI(jpeg: Data?, note: String?) {
         let source: Accuracy = jpeg == nil ? .text : .photo
         let first = aiMode == .economy ? FoodAI.fastModel : mainModel
         refineInput = (jpeg, note)
@@ -318,7 +358,7 @@ final class DiaryModel {
     /// "Kinder Bueno") are looked up in Open Food Facts, at most 5 per description (its search
     /// allows about 10 a minute; answers are cached).
     private func onDevice(_ note: String) {
-        let parsed = FoodTextParser.parseDetailed(note)
+        let parsed = FoodTextParser.parseDetailed(note, userFoods: userFoods.map(\.baseFood))
         guard !parsed.items.isEmpty else {
             estimation = .failed(L("nutriplan.diary.nothingFound"))
             return
@@ -328,16 +368,14 @@ final class DiaryModel {
             return
         }
         estimation = .processing(photo: false, refining: false)
+        lastLearned = []
         Task {
             var items = parsed.items
             // Replaced from the last part back, so earlier indices stay valid.
-            for part in parsed.unknown.prefix(5).reversed() {
+            for part in parsed.unknown.prefix(6).reversed() {
                 let range = part.index..<(part.index + part.span)
-                var product: DiaryItem?
-                if let hint = part.hint { product = await searchProducts(part.query + " " + hint).first }
-                if product == nil { product = await searchProducts(part.query).first }
-                if let product {
-                    items.replaceSubrange(range, with: [FoodTextParser.resolve(part, with: product)])
+                if let found = await lookUp(part) {
+                    items.replaceSubrange(range, with: [found])
                 } else {
                     items.replaceSubrange(range, with: items[range].map { FoodTextParser.approximate($0, drink: part.liquid) })
                 }
@@ -347,6 +385,37 @@ final class DiaryModel {
             guard estimation != nil else { return } // cancelled meanwhile
             showOnDevice(note, items: items)
         }
+    }
+
+    /// A part nothing knew: a brand in Open Food Facts, else the AI (when on, within the daily
+    /// limit, cached). What is found is saved to the user's foods, so the next description knows it.
+    private func lookUp(_ part: FoodTextParser.UnknownPart) async -> DiaryItem? {
+        if part.brand {
+            var product: DiaryItem?
+            if let hint = part.hint { product = await searchProducts(part.query + " " + hint).first }
+            if product == nil { product = await searchProducts(part.query).first }
+            if let product {
+                learn(part, per100: product.per100, portion: product.grams <= 250 ? product.grams : 100, drink: product.drink, origin: .online)
+                return FoodTextParser.resolve(part, with: product)
+            }
+        }
+        guard aiReady else { return nil }
+        let model = aiMode == .economy ? FoodAI.fastModel : mainModel
+        guard let draft = try? await ask(jpeg: nil, note: part.text, model: model, source: .text),
+              let variant = draft.estimate.variants.max(by: { $0.probability < $1.probability }),
+              var item = DiaryItem.combined(variant.items.map(\.item), name: part.text) else { return nil }
+        item.source = .text
+        let portion = part.hasAmount ? 100 : item.grams / max(part.count, 0.1)
+        learn(part, per100: item.per100, portion: portion, drink: item.drink, origin: .ai)
+        return item
+    }
+
+    private func learn(_ part: FoodTextParser.UnknownPart, per100: Nutrients, portion: Double, drink: Bool, origin: UserFood.Origin) {
+        let words = part.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty, per100[.kcal] != nil else { return }
+        let name = words.prefix(1).uppercased() + words.dropFirst()
+        save(UserFood(name: name, per100: per100, portionGrams: max(1, portion.rounded()), drink: drink, origin: origin))
+        lastLearned.append(name)
     }
 
     /// Products by name or brand from Open Food Facts (cached per query; empty offline).

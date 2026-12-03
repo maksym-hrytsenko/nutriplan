@@ -162,9 +162,9 @@ struct NutriStoreTests {
         #expect(!update.applied(to: library).summary.hasChanges)
     }
 
-    @Test func schemaIsVersion2WithDiaryFields() throws {
+    @Test func schemaIsVersion3WithDiaryFields() throws {
         let store = try makeStore()
-        #expect(try store.database.query("PRAGMA user_version").first?.first ?? nil == "2")
+        #expect(try store.database.query("PRAGMA user_version").first?.first ?? nil == "3")
         let id = try store.save(Product(nameCZ: "Kofola", packageSize: 2000, caloriesPer100: 33, barcode: "8593868001214",
                                         fiberPer100: 0, sugarsPer100: 8.2, saturatedFatPer100: 0, saltPer100: 0.02))
         let recipeID = try store.save(Recipe(title: "Гуляш", ingredients: [], servings: 4))
@@ -218,6 +218,25 @@ struct NutriStoreTests {
         #expect(try store.allDiaryEntries().isEmpty)
         try store.replaceDiary(with: all)
         #expect(try store.allDiaryEntries().map(\.id) == all.map(\.id))
+    }
+
+    @Test func userFoodsAreSavedOncePerNameAndRestored() throws {
+        let store = try makeStore()
+        var per100 = Nutrients()
+        per100[.kcal] = 250
+        let id = try store.save(UserFood(name: "Песто", per100: per100, portionGrams: 15, origin: .ai))
+        per100[.kcal] = 430
+        // Learning the same name again updates the food instead of adding a second one.
+        #expect(try store.save(UserFood(name: "песто", per100: per100, portionGrams: 20, origin: .label)) == id)
+        var foods = try store.userFoods()
+        #expect(foods.count == 1 && foods[0].per100[.kcal] == 430 && foods[0].origin == .label && foods[0].portionGrams == 20)
+
+        let backup = try Backup.decode(Backup(library: Library(), userFoods: foods).encoded())
+        try store.deleteUserFood(id: id)
+        #expect(try store.userFoods().isEmpty)
+        try store.replaceUserFoods(with: try #require(backup.userFoods))
+        foods = try store.userFoods()
+        #expect(foods.map(\.id) == [id] && foods[0].name == "песто")
     }
 
     @Test func aiAnswersAreCachedAndCounted() throws {

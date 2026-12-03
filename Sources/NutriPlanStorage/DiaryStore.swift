@@ -128,6 +128,51 @@ extension NutriStore {
         }
     }
 
+    // MARK: The user's own foods
+
+    public func userFoods() throws -> [UserFood] {
+        try database.query("SELECT id, name, per100, portion_g, drink, origin, updated_at FROM user_foods ORDER BY name COLLATE NOCASE").map { r in
+            UserFood(id: int(r[0]), name: r[1] ?? "", per100: Nutrients(jsonString: r[2] ?? "{}"), portionGrams: double(r[3]) ?? 100,
+                     drink: r[4] == "1", origin: UserFood.Origin(rawValue: r[5] ?? "") ?? .manual, updatedAt: date(r[6]))
+        }
+    }
+
+    /// Inserts (id 0) or updates a food; returns its id. A new food with the name of an existing
+    /// one (case and diacritics ignored) replaces it, so learning the same thing twice keeps one.
+    @discardableResult
+    public func save(_ food: UserFood) throws -> Int64 {
+        var id = food.id
+        if id == 0, let existing = try userFoods().first(where: { NameKey.make($0.name) == NameKey.make(food.name) }) {
+            id = existing.id
+        }
+        let values: [Any?] = [food.name, food.per100.jsonString, max(1, food.portionGrams), food.drink, food.origin.rawValue,
+                              Self.string(food.updatedAt)]
+        return try database.transaction { tx in
+            if id == 0 {
+                try tx.run("INSERT INTO user_foods (name, per100, portion_g, drink, origin, updated_at) VALUES (?, ?, ?, ?, ?, ?)", values)
+                return tx.lastInsertID
+            }
+            try tx.run("UPDATE user_foods SET name = ?, per100 = ?, portion_g = ?, drink = ?, origin = ?, updated_at = ? WHERE id = ?",
+                       values + [id])
+            return id
+        }
+    }
+
+    public func deleteUserFood(id: Int64) throws {
+        try database.transaction { tx in _ = try tx.run("DELETE FROM user_foods WHERE id = ?", [id]) }
+    }
+
+    public func replaceUserFoods(with foods: [UserFood]) throws {
+        try database.transaction { tx in
+            try tx.run("DELETE FROM user_foods", [])
+            for food in foods {
+                try tx.run("INSERT INTO user_foods (id, name, per100, portion_g, drink, origin, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                           [food.id, food.name, food.per100.jsonString, max(1, food.portionGrams), food.drink, food.origin.rawValue,
+                            Self.string(food.updatedAt)])
+            }
+        }
+    }
+
     // MARK: AI answer cache and usage
 
     public struct CachedAnswer: Sendable {

@@ -139,17 +139,21 @@ public struct Backup: Codable, Sendable {
     /// Food diary records (photos stay on the device). nil in files made before the diary:
     /// restoring such a file keeps the current diary.
     public var diary: [DiaryEntry]?
+    /// The user's own foods. nil in older files: restoring such a file keeps the current ones.
+    public var userFoods: [UserFood]?
 
-    public init(library: Library, diary: [DiaryEntry]? = nil, exportedAt: Date = Date()) {
+    public init(library: Library, diary: [DiaryEntry]? = nil, userFoods: [UserFood]? = nil, exportedAt: Date = Date()) {
         format = "nutriplan-backup"
         version = Self.currentVersion
         self.exportedAt = exportedAt
         self.library = library
         self.diary = diary
+        self.userFoods = userFoods
     }
 
     enum CodingKeys: String, CodingKey {
         case format, version, library, diary
+        case userFoods = "user_foods"
         case exportedAt = "exported_at"
     }
 
@@ -160,6 +164,7 @@ public struct Backup: Codable, Sendable {
         exportedAt = try c.decodeIfPresent(Date.self, forKey: .exportedAt) ?? Date()
         library = try c.decode(Library.self, forKey: .library)
         diary = try c.decodeIfPresent([DiaryEntry].self, forKey: .diary)
+        userFoods = try c.decodeIfPresent([UserFood].self, forKey: .userFoods)
     }
 
     public enum BackupError: Error, Equatable {
