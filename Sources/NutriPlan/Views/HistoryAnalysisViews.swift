@@ -193,7 +193,7 @@ struct AnalysisRunView: View {
     private func manual(_ run: AnalysisRun) -> some View {
         List {
             Section {
-                Text(model.aiEnabled ? L("nutriplan.analysis.noKey") : L("nutriplan.analysis.aiOff"))
+                Text(L("nutriplan.analysis.noKey"))
                     .font(.subheadline)
                 Button {
                     UIPasteboard.general.string = DietRating.manualPrompt(run.summary)

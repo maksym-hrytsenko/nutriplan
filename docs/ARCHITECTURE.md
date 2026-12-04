@@ -21,7 +21,7 @@ pocket-kit (контракт)          ┌──────────── N
 | --- | --- | --- |
 | `NutriPlanCore` | Модель, правила розрахунків, формати, промти (`Resources/Prompts/*.md`), побудова/розбір запитів Claude, розбір тексту рецепта, щоденник (`Diary/`: нутрієнти, база USDA, норми, індекс, запити ШІ для їжі, Open Food Facts), тексти uk/ru/en | Foundation, CryptoKit |
 | `NutriPlanStorage` | `NutriStore` (схема, міграції, CRUD, архівування, імпорт, заміна з копії), `BackupManager` | Core, SQLite3 |
-| `NutriPlan` | Екрани, `AppModel`, провайдери (`ClaudeClient`, `OnDeviceRecipeRecognizer` на Vision, Keychain), нагадування, `NutriPlanModule` | Core, Storage, PocketKit, SwiftUI/UIKit/Vision |
+| `NutriPlan` | Екрани, `AppModel`, провайдери (`ClaudeClient`, `OnDeviceRecipeRecognizer` на Vision, `BundledKey` — ключ, вбудований зі `.env`), нагадування, `NutriPlanModule` | Core, Storage, PocketKit, SwiftUI/UIKit/Vision |
 
 Сторонніх пакетів немає. Тести: `NutriPlanCoreTests`, `NutriPlanStorageTests` (Swift Testing, симулятор iOS).
 
@@ -48,7 +48,7 @@ Claude API: `POST /v1/messages`, `anthropic-version: 2026-10-21`, без `temper
 
 - `pocket-module.json`: `id: nutriplan`, `product: NutriPlan`, `entry: NutriPlanModule`, дозволи `notifications`, `camera`, тип документа `.nutriplan`, іконка з `Media.xcassets`.
 - `presentation: .fullScreen` (свої вкладки) з кнопкою «До Pocket» (`context.exitToHub()`).
-- Налаштування маніфесту (мова, ШІ, модель, нагадування, шаблон Tesco) хаб малює сам; ті самі ключі використовує власний екран налаштувань (там ще ключ API й дані).
+- Налаштування маніфесту (мова, модель, нагадування, шаблон Tesco) хаб малює сам; ті самі ключі використовує власний екран налаштувань (там ще дані й копії). Ключа API й вимикача ШІ в налаштуваннях немає: ключ вбудовано під час збірки.
 - `didLaunch`: `onRefresh` (щоденна копія, планування нагадувань), `onOpenRoute`, `onOpenFile` (файл оновлення від Claude — злиття після підтвердження; інший `.nutriplan` — відновлення з копії; CSV — імпорт).
 - Сповіщення тільки через `context.notifier` (назву, іконку, групу й посилання додає хаб): `weekly-plan` (повторюване, маршрут `plan`), `order-photo` (разове, наступного дня о 19:00 після замовлення з інгредієнтами без товару, маршрут `order/<id>`), `water` (разове, якщо ввімкнено: наступна перевірка о 11/14/17/20 год, коли напоїв менше за темп дня, маршрут `diary`) і `result-*` (готовий результат у фоні). Бюджет — 1 постійне + разові.
 

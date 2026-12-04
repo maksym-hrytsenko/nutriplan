@@ -26,7 +26,6 @@ enum Route: Hashable {
 /// Keys in `context.defaults` (the hub renders the manifest ones in its settings screen).
 enum SettingKey {
     static let language = "language"
-    static let aiEnabled = "aiEnabled"
     static let model = "claudeModel"
     static let reminderEnabled = "reminderEnabled"
     static let reminderWeekday = "reminderWeekday"
@@ -174,10 +173,10 @@ final class AppModel {
     }
 
     var claudeModel: String { defaults.string(forKey: SettingKey.model) ?? ClaudeModel.default.rawValue }
-    var aiEnabled: Bool { defaults.bool(forKey: SettingKey.aiEnabled) }
-    var apiKey: String? { Keychain.read(Keychain.apiKeyAccount).flatMap { $0.isEmpty ? nil : $0 } }
-    /// Claude can be called: turned on and a key is saved.
-    var aiAvailable: Bool { aiEnabled && apiKey != nil }
+    /// Built into the app (`BundledKey`), not entered in the settings.
+    var apiKey: String? { BundledKey.anthropic }
+    /// Claude can be called: the build carries a key. There is no switch to turn it off.
+    var aiAvailable: Bool { apiKey != nil }
 
     var tescoTemplate: String {
         let value = defaults.string(forKey: SettingKey.tescoTemplate) ?? ""
@@ -185,12 +184,6 @@ final class AppModel {
     }
 
     func tescoURL(for product: Product) -> URL? { TescoLinks.url(for: product, template: tescoTemplate) }
-
-    func saveAPIKey(_ key: String) {
-        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { Keychain.delete(Keychain.apiKeyAccount) } else { Keychain.write(trimmed, account: Keychain.apiKeyAccount) }
-        settingsRevision += 1
-    }
 
     // MARK: Plan (draft of the week)
 

@@ -1,37 +1,18 @@
 import Foundation
-import Security
 import UIKit
 import Vision
 import NutriPlanCore
 
-/// Secrets live only in the Keychain (never in defaults, files or backups).
-enum Keychain {
-    static let service = "com.mgricenko.nutriplan"
-    static let apiKeyAccount = "anthropic-api-key"
-
-    static func read(_ account: String) -> String? {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                    kSecAttrAccount as String: account, kSecReturnData as String: true,
-                                    kSecMatchLimit as String: kSecMatchLimitOne]
-        var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    @discardableResult
-    static func write(_ value: String, account: String) -> Bool {
-        delete(account)
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                    kSecAttrAccount as String: account, kSecValueData as String: Data(value.utf8),
-                                    kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
-        return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
-    }
-
-    static func delete(_ account: String) {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                    kSecAttrAccount as String: account]
-        SecItemDelete(query as CFDictionary)
-    }
+/// The Anthropic API key, built into the app from the git-ignored `.env` (`make key` writes
+/// `Resources/Secrets/anthropic-api-key.txt`, also git-ignored). There is no key field in the
+/// settings: the owner's personal build always talks to Claude.
+enum BundledKey {
+    static let anthropic: String? = {
+        guard let url = Bundle.module.url(forResource: "anthropic-api-key", withExtension: "txt"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        let key = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return key.isEmpty ? nil : key
+    }()
 }
 
 /// One Messages API call (the only network code of the app).

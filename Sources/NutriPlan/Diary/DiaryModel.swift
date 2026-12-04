@@ -19,8 +19,6 @@ enum FoodAIMode: String, CaseIterable {
     case economy
     /// Always the main model from the AI settings.
     case main
-    /// No AI: on-device text parsing, the food base, barcodes and manual entry.
-    case off
 }
 
 /// A meal on its way from a photo or a description to the diary.
@@ -200,7 +198,7 @@ final class DiaryModel {
     }
 
     /// AI can be used for photos and descriptions right now.
-    var aiReady: Bool { aiMode != .off && (mockAI || (app?.aiAvailable ?? false)) }
+    var aiReady: Bool { mockAI || (app?.aiAvailable ?? false) }
 
     var mainModel: ClaudeModel { ClaudeModel(rawValue: app?.claudeModel ?? "") ?? .default }
 

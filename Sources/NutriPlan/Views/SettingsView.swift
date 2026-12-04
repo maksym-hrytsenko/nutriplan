@@ -3,17 +3,14 @@ import UniformTypeIdentifiers
 import NutriPlanCore
 import NutriPlanStorage
 
-/// App settings: language, AI (key in the Keychain), reminders, shop links, data and backups.
+/// App settings: language, Claude model (the key is built in), reminders, shop links, data and backups.
 /// The keys are the same as in the hub's settings screen for the module.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
     @State private var language = AppLanguage.system
-    @State private var aiEnabled = true
     @State private var claudeModel = ClaudeModel.default.rawValue
-    @State private var keyInput = ""
-    @State private var hasKey = false
     @State private var reminderEnabled = false
     @State private var reminderWeekday = 5
     @State private var reminderHour = 18
@@ -47,24 +44,6 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle(L("nutriplan.settings.ai"), isOn: $aiEnabled)
-                    if hasKey {
-                        HStack {
-                            Label(L("nutriplan.settings.keySaved"), systemImage: "key.fill").foregroundStyle(Color.nutriAccent)
-                            Spacer()
-                            Button(L("nutriplan.settings.keyRemove"), role: .destructive) {
-                                model.saveAPIKey("")
-                                hasKey = false
-                            }
-                        }
-                    } else {
-                        SecureField(L("nutriplan.settings.keyPlaceholder"), text: $keyInput)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .onSubmit(saveKey)
-                        Button(L("nutriplan.settings.keySave"), action: saveKey)
-                            .disabled(keyInput.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
                     Picker(L("nutriplan.settings.model"), selection: $claudeModel) {
                         ForEach(ClaudeModel.allCases, id: \.rawValue) { model in
                             Text("\(model.title) · $\(Format.number(model.pricePerMillion.input, maxFractionDigits: 2))/$\(Format.number(model.pricePerMillion.output, maxFractionDigits: 2))")
@@ -155,7 +134,6 @@ struct SettingsView: View {
             }
             .onAppear(perform: load)
             .onChange(of: language) { _, value in persist(value.rawValue, SettingKey.language); model.applyLanguage() }
-            .onChange(of: aiEnabled) { _, value in persist(value, SettingKey.aiEnabled) }
             .onChange(of: claudeModel) { _, value in persist(value, SettingKey.model) }
             .onChange(of: reminderEnabled) { _, value in persist(value, SettingKey.reminderEnabled); updateReminders() }
             .onChange(of: reminderWeekday) { _, value in persist(value, SettingKey.reminderWeekday); updateReminders() }
@@ -187,9 +165,7 @@ struct SettingsView: View {
         guard !loaded else { return }
         let d = model.defaults
         language = AppLanguage(rawValue: d.string(forKey: SettingKey.language) ?? "") ?? .system
-        aiEnabled = d.bool(forKey: SettingKey.aiEnabled)
         claudeModel = d.string(forKey: SettingKey.model) ?? ClaudeModel.default.rawValue
-        hasKey = model.apiKey != nil
         reminderEnabled = d.bool(forKey: SettingKey.reminderEnabled)
         reminderWeekday = d.integer(forKey: SettingKey.reminderWeekday)
         reminderHour = d.integer(forKey: SettingKey.reminderHour)
@@ -205,12 +181,6 @@ struct SettingsView: View {
     private func updateReminders() {
         guard loaded else { return }
         Task { await Reminders.update(model: model) }
-    }
-
-    private func saveKey() {
-        model.saveAPIKey(keyInput)
-        keyInput = ""
-        hasKey = model.apiKey != nil
     }
 }
 

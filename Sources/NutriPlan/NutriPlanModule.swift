@@ -15,13 +15,12 @@ public enum NutriPlanModule: HubModule {
     }
 
     /// The same keys as NutriPlan's own settings screen, so both stay in sync. The API key is
-    /// not here: it goes to the Keychain from the app's own settings.
+    /// built into the app and Claude is always on, so neither is a setting.
     static var settings: [ModuleSetting] {
         [
             .choice(SettingKey.language, title: L("nutriplan.settings.language"),
                     options: AppLanguage.allCases.map { .init(value: $0.rawValue, title: L("nutriplan.language.\($0.rawValue)")) },
                     default: AppLanguage.system.rawValue),
-            .toggle(SettingKey.aiEnabled, title: L("nutriplan.settings.ai"), footer: L("nutriplan.settings.aiFooter"), default: true),
             .choice(SettingKey.model, title: L("nutriplan.settings.model"),
                     options: ClaudeModel.allCases.map { .init(value: $0.rawValue, title: $0.title) },
                     default: ClaudeModel.default.rawValue),

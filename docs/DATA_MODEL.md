@@ -64,20 +64,19 @@ user_foods (мої продукти: вивчені з описів, з етик
 | ключ | тип | за замовчуванням |
 | --- | --- | --- |
 | `language` | `system`/`uk`/`ru`/`en` | `system` |
-| `aiEnabled` | Bool | `true` (працює лише з ключем) |
 | `claudeModel` | String | `claude-opus-5-5` |
 | `reminderEnabled`, `reminderWeekday` (ISO, 1 = пн), `reminderHour` | Bool, Int, Int | `false`, 5, 18 |
 | `tescoSearchTemplate` | String з `{query}` | порожньо = `nakup.itesco.cz` |
 | `draftPlan` | JSON `[PlannedDish]` | чернетка тижня |
 | `hideChecked` | Bool | `false` |
 | `nutritionProfile` | JSON `NutritionProfile` | порожньо = загальні норми |
-| `foodAIMode` | `economy`/`main`/`off` | `economy` |
+| `foodAIMode` | `economy`/`main` (старе `off` читається як `economy`) | `economy` |
 | `foodAIDailyLimit` | Int | 20 |
 | `foodAIMock` | Bool | `false` (тестовий режим ШІ) |
 | `drinkSizes` | String «250, 330, 500» | 250, 330, 500 |
 | `waterReminders` | Bool | `false` |
 
-Ключ Claude API — лише Keychain (`com.mgricenko.nutriplan` / `anthropic-api-key`), не в копіях і не в налаштуваннях.
+Ключ Claude API — у `.env` (`ANTHROPIC_API_KEY`, не комітиться); `make key` копіює його в `Sources/NutriPlan/Resources/Secrets/anthropic-api-key.txt` (теж не комітиться), і він вбудовується в застосунок (`BundledKey`). Поля для ключа й вимикача ШІ в налаштуваннях немає: Claude працює завжди (рішення користувача, 4 грудня 2026). Хаб Pocket має брати NutriPlan з робочої копії (`apps.local.json`: `{"local": ["nutriplan"]}`), бо git-синхронізація видаляє файли поза git. У копіях і налаштуваннях ключа немає.
 
 ## Правила розрахунків
 

@@ -7,7 +7,7 @@
 - Окремий застосунок в окремому репозиторії. У хаб він потрапляє **лише** через контракт `HubModule` з `pocket-kit` і `pocket-module.json` (`id: nutriplan`, його не змінювати: від нього залежать сховища й маршрути).
 - Залежності: тільки `pocket-kit` (`../pocket-kit`, лише таргет `NutriPlan`) і системні фреймворки. Без сторонніх пакетів.
 - Таргети: `NutriPlanCore` (без UI й сховища), `NutriPlanStorage`, `NutriPlan` (екрани, провайдери, точка входу). Нові таргети починаються з `NutriPlan`.
-- Дані: база в `context.storageDirectory`, налаштування в `context.defaults` (не `UserDefaults.standard`, не `@AppStorage` без `store`). Ключ API — тільки Keychain.
+- Дані: база в `context.storageDirectory`, налаштування в `context.defaults` (не `UserDefaults.standard`, не `@AppStorage` без `store`). Ключ API — у `.env` (`ANTHROPIC_API_KEY`, не комітиться); `make key` копіює його в `Sources/NutriPlan/Resources/Secrets/anthropic-api-key.txt` (теж не комітиться), і він вбудовується в застосунок (`BundledKey`). Поля для ключа й вимикача ШІ в налаштуваннях немає: Claude працює завжди (рішення користувача, 4 грудня 2026). Хаб Pocket має брати NutriPlan з робочої копії (`apps.local.json`: `{"local": ["nutriplan"]}`), бо git-синхронізація видаляє файли поза git.
 - Модуль показується `.fullScreen` (власні вкладки) з кнопкою повернення в хаб. `Standalone/` використовує той самий `NutriPlanRootView`.
 - Тема системна: семантичні кольори, без `preferredColorScheme`. Інтерфейс компактний: inline-заголовки, `subheadline`/`caption`, без великих заголовків.
 

@@ -9,6 +9,8 @@ __pycache__/
 updates/
 # Leftovers of the Telegram bot (tag bot-v1): secrets, local databases, virtualenv.
 .env
+# The API key copied from .env into the app by `make key`.
+Sources/NutriPlan/Resources/Secrets/
 *.db
 .venv/
 .pytest_cache/
