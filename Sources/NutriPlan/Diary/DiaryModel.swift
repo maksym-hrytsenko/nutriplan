@@ -302,9 +302,10 @@ final class DiaryModel {
 
     // MARK: Estimation
 
-    /// Photo and/or description → variants to review. A description alone is parsed on the device
-    /// first (own foods, the base); only what nothing knows goes to Open Food Facts and the AI, and
-    /// is learned. A photo goes to the AI: cache, then the cheap model, the main one only when needed.
+    /// Photo and/or description → variants to review. With the AI on, a description goes to it whole
+    /// and the model gives every component's nutrients itself (cache, then the cheap model, the main
+    /// one only when needed). Without the AI it is parsed on the device (own foods, the base, brands
+    /// in Open Food Facts). A photo always goes to the AI.
     func estimate(photo: Data?, text: String?) {
         let note = text?.trimmingCharacters(in: .whitespacesAndNewlines)
         let jpeg = photo.flatMap { ImageTools.preparedJPEG($0, maxSide: CGFloat(FoodAI.photoMaxSide)) }
@@ -317,7 +318,7 @@ final class DiaryModel {
                 estimation = .failed(L("nutriplan.diary.nothingFound"))
                 return
             }
-            onDevice(note)
+            if aiReady { askAI(jpeg: nil, note: note) } else { onDevice(note) }
             return
         }
         guard aiReady else {
@@ -387,27 +388,16 @@ final class DiaryModel {
         }
     }
 
-    /// A part nothing knew: a brand in Open Food Facts, else the AI (when on, within the daily
-    /// limit, cached). What is found is saved to the user's foods, so the next description knows it.
+    /// A part nothing knew (the AI is off here): a brand in Open Food Facts. What is found is saved
+    /// to the user's foods, so the next description knows it.
     private func lookUp(_ part: FoodTextParser.UnknownPart) async -> DiaryItem? {
-        if part.brand {
-            var product: DiaryItem?
-            if let hint = part.hint { product = await searchProducts(part.query + " " + hint).first }
-            if product == nil { product = await searchProducts(part.query).first }
-            if let product {
-                learn(part, per100: product.per100, portion: product.grams <= 250 ? product.grams : 100, drink: product.drink, origin: .online)
-                return FoodTextParser.resolve(part, with: product)
-            }
-        }
-        guard aiReady else { return nil }
-        let model = aiMode == .economy ? FoodAI.fastModel : mainModel
-        guard let draft = try? await ask(jpeg: nil, note: part.text, model: model, source: .text),
-              let variant = draft.estimate.variants.max(by: { $0.probability < $1.probability }),
-              var item = DiaryItem.combined(variant.items.map(\.item), name: part.text) else { return nil }
-        item.source = .text
-        let portion = part.hasAmount ? 100 : item.grams / max(part.count, 0.1)
-        learn(part, per100: item.per100, portion: portion, drink: item.drink, origin: .ai)
-        return item
+        guard part.brand else { return nil }
+        var product: DiaryItem?
+        if let hint = part.hint { product = await searchProducts(part.query + " " + hint).first }
+        if product == nil { product = await searchProducts(part.query).first }
+        guard let product else { return nil }
+        learn(part, per100: product.per100, portion: product.grams <= 250 ? product.grams : 100, drink: product.drink, origin: .online)
+        return FoodTextParser.resolve(part, with: product)
     }
 
     private func learn(_ part: FoodTextParser.UnknownPart, per100: Nutrients, portion: Double, drink: Bool, origin: UserFood.Origin) {

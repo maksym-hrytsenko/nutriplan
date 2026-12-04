@@ -311,9 +311,8 @@ public enum FoodTextParser {
 
         var items: [DiaryItem] = []
         if let primary = foods.first {
-            var item = primary.item(grams: explicit ?? count * primary.portionGrams, source: source)
-            item.name = name
-            items.append(item)
+            // Named as the food itself ("Хліб білий"); the user's words are the title of the meal.
+            items.append(primary.item(grams: explicit ?? count * primary.portionGrams, source: source))
             for food in foods.dropFirst() {
                 // "кава з молоком" is a splash of milk, not a glass.
                 let portion = primary.drink ? min(food.portionGrams, 50) : food.portionGrams

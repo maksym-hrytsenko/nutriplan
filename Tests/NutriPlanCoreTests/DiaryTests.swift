@@ -200,7 +200,7 @@ struct FoodAITests {
         #expect(config["effort"] as? String == "low")
         #expect((config["format"] as? [String: Any])?["type"] as? String == "json_schema")
         let system = try #require(body["system"] as? String)
-        #expect(system.contains("pasta_cooked"))
+        #expect(!system.contains("pasta_cooked") && !system.contains("base_key"))   // no food base list: the model's own values
         #expect(!(String(decoding: request.httpBody ?? Data(), as: UTF8.self)).contains("cache_control"))
         let user = try #require(((body["messages"] as? [[String: Any]])?.first?["content"] as? [[String: Any]])?.last?["text"] as? String)
         #expect(user.contains("два яйця"))
@@ -228,18 +228,19 @@ struct FoodAITests {
         check(FoodAI.schema)
     }
 
-    @Test func parsesVariantsAndUsesTheBase() throws {
+    @Test func parsesVariantsWithTheModelsOwnValues() throws {
         let estimate = try FoodAI.parseAnswer(FoodAI.mockAnswer(photo: true), source: .photo)
         #expect(estimate.variants.count == 3)
         #expect(estimate.variants.map(\.probability) == estimate.variants.map(\.probability).sorted(by: >))
         #expect(estimate.questions.count == 1)
         let top = try #require(estimate.variants.first)
         let pasta = try #require(top.items.first)
-        #expect(pasta.item.foodKey == "pasta_cooked")
-        #expect(pasta.item.per100 == FoodBase.food("pasta_cooked")!.per100)   // database values, estimated weight
+        // The model's values as they are, nothing swapped for the food base.
+        #expect(pasta.item.foodKey == nil && pasta.item.name == "Макарони варені")
+        #expect(pasta.item.per100[.kcal] == 158)
         #expect(pasta.item.source == .photo)
         #expect(top.kcalRange.lowerBound < top.kcal && top.kcal < top.kcalRange.upperBound)
-        let sauce = try #require(top.items.first { $0.item.foodKey == nil })
+        let sauce = try #require(top.items.first { $0.item.name == "Томатний соус" })
         #expect(sauce.item.per100[.salt] == 0.9)
         #expect(sauce.item.per100[.fluid] == nil)
         #expect(!estimate.isUncertain)
@@ -301,7 +302,7 @@ struct FoodTextParserTests {
         #expect(items[0].grams == 60)
         #expect(items[1].grams == 30)
         #expect(items[2].grams == 150)
-        #expect(items[3].drink && items[3].name == "Чай із цукром")
+        #expect(items[3].drink && items[3].name == FoodBase.food("tea_black")?.name)   // the food's name, no repeat of the phrase
         #expect(items.allSatisfy { $0.source == .text })
     }
 
@@ -346,7 +347,7 @@ struct FoodTextParserTests {
         let keys = items.map { $0.foodKey ?? "" }
         try #require(keys.count == 12, "\(zip(keys, zip(items.map(\.grams), items.map(\.name))).map { "\($0.0) \($0.1.0) \($0.1.1)" })")
         #expect(Array(keys.prefix(4)) == ["bread_white", "bologna", "cheese_edam", "pesto"])
-        #expect(items[0].name == "2 бутерброди з ковбасою сиром та соусом песто")
+        #expect(items[0].name == FoodBase.food("bread_white")?.name)
         #expect(items[0].grams == 60 && items[1].grams == 40 && items[2].grams == 40 && items[3].grams == 30)
         #expect(keys[4] == "cornflakes" && items[4].grams == 60)
         #expect(keys[5].hasPrefix("yogurt") && keys[6] == "cashews" && items[6].grams == 30)

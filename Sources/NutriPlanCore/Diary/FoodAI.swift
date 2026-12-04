@@ -85,7 +85,7 @@ public struct FoodEstimate: Hashable, Sendable {
 /// lives in the app target; tests check only requests and parsing (no real API calls in development).
 public enum FoodAI {
     /// Changes the cache key when the prompt or the schema change.
-    public static let promptVersion = "food-1"
+    public static let promptVersion = "food-2"
     /// The first, cheap pass; the main model (Settings) refines uncertain answers.
     public static let fastModel = ClaudeModel.haiku55
     public static let escalationThreshold = 0.45
@@ -93,12 +93,9 @@ public enum FoodAI {
     /// Longest side of a food photo sent to the model (about 1 000 input tokens).
     public static let photoMaxSide = 1024.0
 
+    /// The model gives every component's nutrients itself; nothing is swapped for base values.
     public static var systemPrompt: String {
-        Prompts.load("food_estimate") + "\n\nGeneric foods (base_key: name):\n" + baseList
-    }
-
-    static var baseList: String {
-        FoodBase.foods.map { "\($0.key): \($0.names["en"] ?? $0.key)" }.joined(separator: "\n")
+        Prompts.load("food_estimate")
     }
 
     /// Photo and/or text → request. Only the photo and the user's text are sent, never personal
@@ -144,7 +141,6 @@ public enum FoodAI {
             "type": "object",
             "properties": [
                 "name": ["type": "string"],
-                "base_key": ["anyOf": [["type": "string"], ["type": "null"]]],
                 "grams": ["type": "number"],
                 "grams_min": ["type": "number"],
                 "grams_max": ["type": "number"],
@@ -153,7 +149,7 @@ public enum FoodAI {
                 "fruit_veg": ["type": "boolean"],
                 "drink": ["type": "boolean"],
             ],
-            "required": ["name", "base_key", "grams", "grams_min", "grams_max", "per100", "nova", "fruit_veg", "drink"],
+            "required": ["name", "grams", "grams_min", "grams_max", "per100", "nova", "fruit_veg", "drink"],
             "additionalProperties": false,
         ]
         let variant: [String: Any] = [
@@ -191,7 +187,6 @@ public enum FoodAI {
     private struct Answer: Decodable {
         struct Item: Decodable {
             var name: String
-            var base_key: String?
             var grams: Double
             var grams_min: Double?
             var grams_max: Double?
@@ -209,7 +204,7 @@ public enum FoodAI {
         var questions: [String]?
     }
 
-    /// The model's JSON text → variants; components found in the food base use its values.
+    /// The model's JSON text → variants with the model's own nutrient values.
     public static func parseAnswer(_ text: String, source: Accuracy) throws -> FoodEstimate {
         guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end else {
             throw ClaudeAPI.APIError.badJSON
@@ -239,20 +234,13 @@ public enum FoodAI {
     private static func item(from raw: Answer.Item, source: Accuracy) -> FoodEstimate.Item? {
         let name = raw.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, raw.grams.isFinite, raw.grams > 0 else { return nil }
-        var item: DiaryItem
-        if let base = FoodBase.food(raw.base_key) {
-            // Database values for a known food; the weight is still an estimate.
-            item = base.item(grams: raw.grams, source: source)
-            item.name = name
-        } else {
-            var per100 = Nutrients()
-            for nutrient in Nutrient.estimated {
-                if let value = raw.per100?[nutrient.rawValue] ?? nil { per100[nutrient] = value }
-            }
-            let nova = raw.nova.map { min(4, max(1, $0)) }
-            item = DiaryItem(name: name, grams: raw.grams, per100: per100, nova: nova, fruitVeg: raw.fruit_veg ?? false,
-                             drink: raw.drink ?? false, source: source)
+        var per100 = Nutrients()
+        for nutrient in Nutrient.estimated {
+            if let value = raw.per100?[nutrient.rawValue] ?? nil { per100[nutrient] = value }
         }
+        let nova = raw.nova.map { min(4, max(1, $0)) }
+        let item = DiaryItem(name: name, grams: raw.grams, per100: per100, nova: nova, fruitVeg: raw.fruit_veg ?? false,
+                             drink: raw.drink ?? false, source: source)
         let low = min(raw.grams_min ?? raw.grams, raw.grams)
         let high = max(raw.grams_max ?? raw.grams, raw.grams)
         return FoodEstimate.Item(item: item, gramsMin: max(0, low), gramsMax: high)
