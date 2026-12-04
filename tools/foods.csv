@@ -124,3 +124,12 @@ beer,"Alcoholic beverage, beer, regular, all",drinks,500,bottle,3,0,1,,Пиво,
 wine_red,"Alcoholic beverage, wine, table, red",drinks,150,glass,3,0,1,,Вино червоне,Вино красное,Red wine,Červené víno
 wine_white,"Alcoholic beverage, wine, table, white",drinks,150,glass,3,0,1,,Вино біле,Вино белое,White wine,Bílé víno
 spirits,"Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 80 proof",drinks,40,glass,4,0,1,,Міцний алкоголь 40%,Крепкий алкоголь 40%,Spirits 40%,Lihovina 40 %
+bologna,"Bologna, beef and pork",meat,20,slice,4,0,0,,Ковбаса варена,Колбаса варёная,Bologna sausage,Měkký salám
+cream_cheese,"Cheese, cream",dairy,30,tbsp,3,0,0,,Сир вершковий,Сливочный сыр,Cream cheese,Žervé
+cornflakes,"Cereals ready-to-eat, RALSTON Corn Flakes",grains,40,serving,4,0,0,all,Пластівці (кукурудзяні),Хлопья (кукурузные),Breakfast cereal flakes,Cereální lupínky
+protein_powder,"Beverages, Protein powder whey based",dairy,30,serving,4,0,0,,Протеїн (сироватковий порошок),Протеин (сывороточный порошок),Whey protein powder,Syrovátkový protein
+cashews,"Nuts, cashew nuts, raw",nuts,30,serving,1,0,0,,Горіхи кеш'ю,Орехи кешью,Cashews,Kešu ořechy
+pesto,"Sauce, pesto, ready-to-serve, refrigerated",sauces,15,tbsp,3,0,0,,Соус песто,Соус песто,Pesto,Pesto
+pastry_cream,"Cream puff, eclair, custard or cream filled, iced",sweets,50,piece,4,0,0,all,Тістечко з кремом (трубочка),Пирожное с кремом (трубочка),Cream pastry,Zákusek s krémem
+wafers,"Cookies, sugar wafers with creme filling, regular",sweets,30,serving,4,0,0,all,Вафлі,Вафли,Wafers,Oplatky
+pancakes,"Pancakes, plain, prepared from recipe",grains,40,piece,3,0,0,,Млинці,Блины,Pancakes,Palačinky

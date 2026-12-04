@@ -326,14 +326,46 @@ struct FoodTextParserTests {
         let keys = parsed.items.map(\.foodKey)
         #expect(parsed.unknown.isEmpty)
         #expect(parsed.items.allSatisfy { !$0.per100.isEmpty })
-        #expect(keys.starts(with: ["bread_white", "ham", "cheese_edam"]))
+        #expect(keys.starts(with: ["bread_white", "bologna", "cheese_edam"]))
         #expect(parsed.items[0].grams == 60 && parsed.items[1].grams == 40 && parsed.items[2].grams == 40)
-        #expect(keys.contains("oil_olive") && keys.contains("croissant") && keys.contains("chocolate_milk"))
+        #expect(keys.contains("pesto") && keys.contains("croissant") && keys.contains("chocolate_milk"))
         let coffee = parsed.items.first { $0.foodKey == "coffee" }
         #expect(coffee?.grams == 500)
         #expect(parsed.items.first { $0.foodKey == "sugar" }?.grams == 15)
         #expect(parsed.items.first { $0.foodKey?.hasPrefix("yogurt") == true }?.grams == 75)
-        #expect(keys.filter { $0 == "walnuts" }.count == 1)
+        #expect(keys.filter { $0 == "cashews" }.count == 1 && !keys.contains("walnuts"))
+    }
+
+    /// The description from the phone (4 Dec 2026) that was split badly: fillings joined by "та"
+    /// stay with their dish, "грамів 60" is 60 g, "кава" is coffee, "протеїн в молоці" is a shake.
+    @Test func breakfastIsSplitIntoComponents() throws {
+        let text = "2 бутерброди з ковбасою сиром та соусом песто хлоп'я десь грамів 60 з йогуртом та горіхами кеш'ю кава пів літри з молоком та протеїну в молоці 4 трубочки солодке"
+        let parsed = FoodTextParser.parseDetailed(text)
+        #expect(parsed.unknown.isEmpty)
+        let items = parsed.items
+        let keys = items.map { $0.foodKey ?? "" }
+        try #require(keys.count == 12, "\(zip(keys, zip(items.map(\.grams), items.map(\.name))).map { "\($0.0) \($0.1.0) \($0.1.1)" })")
+        #expect(Array(keys.prefix(4)) == ["bread_white", "bologna", "cheese_edam", "pesto"])
+        #expect(items[0].name == "2 бутерброди з ковбасою сиром та соусом песто")
+        #expect(items[0].grams == 60 && items[1].grams == 40 && items[2].grams == 40 && items[3].grams == 30)
+        #expect(keys[4] == "cornflakes" && items[4].grams == 60)
+        #expect(keys[5].hasPrefix("yogurt") && keys[6] == "cashews" && items[6].grams == 30)
+        #expect(keys[7] == "coffee" && items[7].grams == 500 && items[7].drink)
+        #expect(keys[8].hasPrefix("milk") && items[8].grams == 50)
+        #expect(keys[9] == "protein_powder" && items[9].grams == 30)
+        #expect(keys[10].hasPrefix("milk") && items[10].grams == 250)
+        #expect(keys[11] == "pastry_cream" && items[11].grams == 200)
+        #expect(items.allSatisfy { !$0.per100.isEmpty && $0.source == .text })
+        #expect(!keys.contains("watermelon"))
+    }
+
+    @Test func amountAfterTheUnitAndFillingsAfterAnd() {
+        let flakes = FoodTextParser.parse("пластівці грамів 60 з молоком")
+        #expect(flakes.map(\.foodKey) == ["cornflakes", "milk_low"] || flakes.map(\.foodKey) == ["cornflakes", "milk_whole"])
+        #expect(flakes.first?.grams == 60)
+        // "та ковбасою" is a filling of the sandwich; the banana after the comma is a food of its own.
+        let sandwich = FoodTextParser.parse("бутерброд з сиром та ковбасою, банан")
+        #expect(sandwich.map(\.foodKey) == ["bread_white", "cheese_edam", "bologna", "banana"])
     }
 
     @Test func brandsAreLeftForTheOnlineLookup() throws {
@@ -343,8 +375,8 @@ struct FoodTextParserTests {
         #expect(tatranky.query == "tatranky" && tatranky.hasAmount && tatranky.grams == 40 && tatranky.hint == nil)
         #expect(parsed.items[0].per100.isEmpty)
         let cereal = parsed.unknown[1]
-        #expect(cereal.query == "snickers" && cereal.hint == "Granola" && !cereal.hasAmount && cereal.count == 2)
-        #expect(parsed.items[1].foodKey == "granola")
+        #expect(cereal.query == "snickers" && cereal.hint == "Breakfast cereal flakes" && !cereal.hasAmount && cereal.count == 2)
+        #expect(parsed.items[1].foodKey == "cornflakes")
 
         var product = DiaryItem(name: "Snickers Cereal (Mars)", grams: 30, source: .label)
         product.per100[.kcal] = 420

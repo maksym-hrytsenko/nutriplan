@@ -46,22 +46,33 @@ public enum FoodTextParser {
         "съел", "съела", "съели", "ел", "ела", "выпил", "выпила", "ate", "had", "drank", "eaten",
         "сніданок", "обід", "вечерю", "перекус", "завтрак", "обед", "ужин", "breakfast", "lunch", "dinner",
         "ще", "ещё", "еще", "also", "потім", "потом", "then", "також", "тоже", "приблизно", "примерно", "about", "of",
+        "десь", "близько", "где-то", "около", "around", "~", "≈",
     ]
 
     /// "X з Y": X is the dish, Y what comes with it.
-    private static let connectors: Set<String> = ["з", "із", "зі", "с", "со", "with", "на"]
+    private static let connectors: Set<String> = ["з", "із", "зі", "с", "со", "with", "на", "в", "у", "in"]
+
+    /// "та/і" inside one dish once its fillings are joined back ("з ковбасою та соусом песто").
+    private static let joiners: Set<String> = ["та", "і", "й", "и", "and"]
+
+    /// Instrumental case endings (uk/ru): "з сиром", "з ковбасою", "з горіхами" name a filling.
+    private static let instrumentalEndings = ["ою", "ею", "єю", "ами", "ями", "ом", "ем", "єм", "ям", "ой", "ей"]
 
     /// Everyday words the base names do not cover (folded prefixes → base key).
     private static let aliases: [(String, String)] = [
         ("бутерброд", "bread_white"), ("сендвіч", "bread_white"), ("сэндвич", "bread_white"), ("sandwich", "bread_white"),
         ("тост", "bread_white"), ("toast", "bread_white"), ("батон", "bread_white"),
-        ("ковбас", "ham"), ("колбас", "ham"), ("сардельк", "sausage"),
+        ("ковбас", "bologna"), ("колбас", "bologna"), ("сардельк", "sausage"),
         ("творог", "cottage_cheese"),
         ("цукр", "sugar"), ("цукор", "sugar"), ("сахар", "sugar"),
-        ("песто", "oil_olive"), ("pesto", "oil_olive"),
+        ("песто", "pesto"), ("pesto", "pesto"),
         ("кофе", "coffee"), ("кофі", "coffee"), ("капучино", "coffee"), ("латте", "coffee"),
-        ("горіх", "walnuts"), ("орех", "walnuts"), ("кеш", "walnuts"),
-        ("хлоп", "granola"), ("пластівц", "granola"), ("хлопь", "granola"), ("cereal", "granola"), ("flakes", "granola"), ("мюсл", "granola"),
+        ("горіх", "walnuts"), ("орех", "walnuts"), ("кеш", "cashews"), ("cashew", "cashews"),
+        ("хлоп", "cornflakes"), ("пластівц", "cornflakes"), ("хлопь", "cornflakes"), ("cereal", "cornflakes"), ("flakes", "cornflakes"),
+        ("мюсл", "granola"), ("гранол", "granola"),
+        ("протеїн", "protein_powder"), ("протеин", "protein_powder"), ("protein", "protein_powder"),
+        ("трубочк", "pastry_cream"), ("еклер", "pastry_cream"), ("эклер", "pastry_cream"), ("тістечк", "pastry_cream"), ("пирожн", "pastry_cream"),
+        ("вафл", "wafers"), ("молоц", "milk_low"), ("молоч", "milk_low"), ("млинц", "pancakes"), ("млинч", "pancakes"), ("блин", "pancakes"),
         ("шоколад", "chocolate_milk"), ("каш", "oatmeal_cooked"), ("омлет", "egg_fried"),
         ("картопл", "potato_boiled"), ("пюре", "potato_boiled"), ("макарон", "pasta_cooked"), ("спагет", "pasta_cooked"),
         ("курк", "chicken_breast"), ("курят", "chicken_breast"), ("курин", "chicken_breast"), ("м'яс", "pork_loin"), ("мяс", "pork_loin"),
@@ -69,7 +80,9 @@ public enum FoodTextParser {
 
     /// Whole words only ("сир" is cheese, "сироп" is not).
     private static let exactAliases: [String: String] = Dictionary(uniqueKeysWithValues:
-        ["сир", "сиру", "сиром", "сирі", "сира", "сирок", "сирком", "сыр", "сыра", "сыру", "сыром", "cheese"].map { ($0, "cheese_edam") })
+        ["сир", "сиру", "сиром", "сирі", "сира", "сирок", "сирком", "сыр", "сыра", "сыру", "сыром", "cheese"].map { ($0, "cheese_edam") }
+        // "кава" is coffee, not "кавун" (watermelon) by a shared beginning.
+        + ["кава", "кави", "каву", "кавою", "каві", "coffee"].map { ($0, "coffee") })
 
     /// A part to look up: a brand (Open Food Facts, then the AI) or a food nothing knows (the AI).
     public struct UnknownPart: Sendable, Equatable {
@@ -137,7 +150,67 @@ public enum FoodTextParser {
         for separator in separators {
             parts = parts.flatMap { $0.components(separatedBy: separator) }
         }
-        return parts.flatMap(splitOnNumbers)
+        return joinFillings(parts.flatMap(splitOnNumbers).flatMap(splitAfterFillings))
+    }
+
+    /// Dictation runs dishes together: "… з горіхами кеш'ю кава пів літра", "… соусом песто хлоп'я".
+    /// After a filling in the instrumental case, a food word in another case that does not
+    /// complete the filling's name ("соусом песто" is one food) starts the next dish.
+    static func splitAfterFillings(_ part: String) -> [String] {
+        let words = part.split(whereSeparator: \.isWhitespace).map(String.init)
+        var chunks: [[String]] = [[]]
+        var filling: [String] = []
+        var inFilling = false
+        for word in words {
+            let lower = clean(word)
+            if connectors.contains(lower) {
+                inFilling = true
+                filling = []
+            } else if !isNumber(lower), unitFor(lower) == nil, !fillers.contains(lower) {
+                if chunks[chunks.count - 1].allSatisfy({ fillers.contains(clean($0)) }), isInstrumental(lower) { inFilling = true }
+                if inFilling, filling.contains(where: isInstrumental), !isInstrumental(lower), isFoodWord(lower),
+                   !isOneFood(filling + [lower]) {
+                    chunks.append([])
+                    filling = []
+                    inFilling = false
+                } else if inFilling {
+                    filling.append(lower)
+                }
+            }
+            chunks[chunks.count - 1].append(word)
+        }
+        return chunks.filter { !$0.isEmpty }.map { $0.joined(separator: " ") }
+    }
+
+    /// A part that is only a filling ("та соусом песто", "та горіхами кеш'ю") belongs to the dish
+    /// before it, if that dish has fillings ("бутерброди з ковбасою").
+    static func joinFillings(_ parts: [String]) -> [String] {
+        var joined: [String] = []
+        for part in parts {
+            let words = part.split(whereSeparator: \.isWhitespace).map { clean(String($0)) }.filter { !$0.isEmpty && !fillers.contains($0) }
+            if let first = words.first, let previous = joined.last,
+               connectors.contains(first) || isInstrumental(first),
+               previous.split(whereSeparator: \.isWhitespace).contains(where: { connectors.contains(clean(String($0))) }) {
+                let rest = connectors.contains(first) ? String(part.trimmingCharacters(in: .whitespaces).drop { !$0.isWhitespace }) : part
+                joined[joined.count - 1] = previous + " та " + rest.trimmingCharacters(in: .whitespaces)
+            } else {
+                joined.append(part)
+            }
+        }
+        return joined
+    }
+
+    static func isInstrumental(_ word: String) -> Bool {
+        word.count >= 4 && !isNumber(word) && unitFor(word) == nil && instrumentalEndings.contains(where: word.hasSuffix)
+    }
+
+    private static func isFoodWord(_ word: String) -> Bool {
+        alias(word) != nil || FoodBase.bestMatch(word, threshold: 0.75) != nil
+    }
+
+    private static func isOneFood(_ group: [String]) -> Bool {
+        guard let food = FoodBase.bestMatch(group.joined(separator: " "), threshold: 0.75) else { return false }
+        return covers(food, group)
     }
 
     private static func splitOnNumbers(_ part: String) -> [String] {
@@ -146,7 +219,8 @@ public enum FoodTextParser {
         var hasName = false
         for (index, word) in words.enumerated() {
             let lower = clean(word)
-            if hasName, isNumber(lower), !quietNumbers.contains(lower), startsFood(after: index, in: words) {
+            let afterUnit = index > 0 && unitFor(clean(words[index - 1])) != nil
+            if hasName, isNumber(lower), !quietNumbers.contains(lower), !afterUnit, startsFood(after: index, in: words) {
                 while let last = chunks[chunks.count - 1].last, connectors.contains(clean(last)) {
                     chunks[chunks.count - 1].removeLast()
                 }
@@ -165,7 +239,8 @@ public enum FoodTextParser {
         if next < words.count, unitFor(clean(words[next])) != nil { next += 1 }
         guard next < words.count else { return false }
         let word = clean(words[next])
-        return !isNumber(word) && unitFor(word) == nil
+        // "60 з йогуртом" is the amount of what came before, not a new food.
+        return !isNumber(word) && unitFor(word) == nil && !connectors.contains(word)
     }
 
     private static func isNumber(_ word: String) -> Bool {
@@ -205,7 +280,7 @@ public enum FoodTextParser {
                 unit = found
                 if case .volume = found { liquid = true }
                 if liquidUnits.contains(word) || liquidUnitPrefixes.contains(where: word.hasPrefix) { liquid = true }
-            } else if connectors.contains(word) {
+            } else if connectors.contains(word) || joiners.contains(word) {
                 if !groups[groups.count - 1].isEmpty { groups.append([]) }
             } else if !fillers.contains(word) {
                 groups[groups.count - 1].append(word)
@@ -296,7 +371,8 @@ public enum FoodTextParser {
     private static func alias(_ word: String) -> BaseFood? {
         let folded = word.folding(options: [.diacriticInsensitive], locale: nil)
         if let key = exactAliases[folded] { return FoodBase.food(key) }
-        for (prefix, key) in aliases where folded.hasPrefix(prefix) {
+        // Prefixes are folded too: "протеїн" is "протеін" after folding.
+        for (prefix, key) in aliases where folded.hasPrefix(prefix.folding(options: [.diacriticInsensitive], locale: nil)) {
             return FoodBase.food(key)
         }
         return nil
