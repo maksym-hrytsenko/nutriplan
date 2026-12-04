@@ -398,6 +398,10 @@
 "nutriplan.diary.addFromBase" = "Додати з бази";
 "nutriplan.diary.addManual" = "Додати вручну";
 "nutriplan.diary.totals" = "Разом";
+"nutriplan.diary.reviewEditHint" = "Проведіть уліво, щоб прибрати зайве; торкніться, щоб змінити порцію.";
+"nutriplan.diary.portionTitle" = "Порція";
+"nutriplan.diary.portionQuick" = "Швидко";
+"nutriplan.diary.portionStep" = "Крок %@ %@";
 "nutriplan.diary.deleteTitle" = "Видалити запис?";
 "nutriplan.diary.saved" = "Записано";
 "nutriplan.diary.itemName" = "Продукт";

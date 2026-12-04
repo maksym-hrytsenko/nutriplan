@@ -398,6 +398,10 @@
 "nutriplan.diary.addFromBase" = "Add from the database";
 "nutriplan.diary.addManual" = "Add by hand";
 "nutriplan.diary.totals" = "Total";
+"nutriplan.diary.reviewEditHint" = "Swipe left to remove a component; tap it to change the portion.";
+"nutriplan.diary.portionTitle" = "Portion";
+"nutriplan.diary.portionQuick" = "Quick";
+"nutriplan.diary.portionStep" = "Step %@ %@";
 "nutriplan.diary.deleteTitle" = "Delete the record?";
 "nutriplan.diary.saved" = "Logged";
 "nutriplan.diary.itemName" = "Food";

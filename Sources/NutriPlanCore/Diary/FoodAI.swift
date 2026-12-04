@@ -36,6 +36,17 @@ public struct FoodEstimate: Hashable, Sendable {
             self.gramsMin = gramsMin
             self.gramsMax = gramsMax
         }
+
+        /// The same food at the weight the user set on the review screen ("4 pastries were
+        /// smaller"): nutrients follow the weight; the user's weight is exact, so no range is left.
+        public func withGrams(_ grams: Double) -> Item {
+            let value = max(0, grams)
+            var copy = self
+            copy.item.grams = value
+            copy.gramsMin = value
+            copy.gramsMax = value
+            return copy
+        }
     }
 
     public struct Variant: Hashable, Sendable, Identifiable {

@@ -173,16 +173,31 @@ struct AddFoodSheet: View {
     }
 }
 
-/// The AI's variants: probability, energy and weight ranges, components. The user picks one and
-/// can still edit everything in the next screen.
+/// The AI's variants: probability, energy and weight ranges, components. A component can be
+/// swiped away or tapped to change its portion right here; the next screen edits everything else.
 struct EstimateReviewView: View {
     @Environment(DiaryModel.self) private var diary
     var draft: EstimateDraft
     var onPick: (DiaryEntry) -> Void
     @State private var selected = 0
+    /// The user's changes per variant id: removed components and new weights.
+    @State private var edited: [Int: [FoodEstimate.Item]] = [:]
+    @State private var editing: PortionTarget?
+
+    private struct PortionTarget: Identifiable {
+        var variant: Int
+        var index: Int
+        var id: String { "\(variant).\(index)" }
+    }
+
+    private func withEdits(_ variant: FoodEstimate.Variant) -> FoodEstimate.Variant {
+        var copy = variant
+        copy.items = edited[variant.id] ?? variant.items
+        return copy
+    }
 
     var body: some View {
-        let variants = draft.estimate.variants
+        let variants = draft.estimate.variants.map(withEdits)
         let current = variants.first { $0.id == selected } ?? variants.first
         List {
             if let jpeg = draft.photoJPEG, let image = UIImage(data: jpeg) {
@@ -222,23 +237,41 @@ struct EstimateReviewView: View {
                 }
             }
             if let current {
-                Section(L("nutriplan.diary.components")) {
-                    ForEach(Array(current.items.enumerated()), id: \.offset) { _, part in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(part.item.name).font(.subheadline)
-                                HStack(spacing: 4) {
-                                    let unit = part.item.drink ? L("nutriplan.unit.ml") : L("nutriplan.unit.g")
-                                    Text(part.gramsMin == part.gramsMax ? "\(Format.number(part.item.grams)) \(unit)"
-                                         : "\(Format.number(part.gramsMin))–\(Format.number(part.gramsMax)) \(unit)")
-                                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                    if part.item.source != .manual { AccuracyBadge(accuracy: part.item.source) }
+                Section {
+                    ForEach(Array(current.items.enumerated()), id: \.offset) { index, part in
+                        Button { editing = PortionTarget(variant: current.id, index: index) } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(part.item.name).font(.subheadline)
+                                    HStack(spacing: 4) {
+                                        let unit = part.item.drink ? L("nutriplan.unit.ml") : L("nutriplan.unit.g")
+                                        Text(part.gramsMin == part.gramsMax ? "\(Format.number(part.item.grams)) \(unit)"
+                                             : "\(Format.number(part.gramsMin))–\(Format.number(part.gramsMax)) \(unit)")
+                                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                        if part.item.source != .manual { AccuracyBadge(accuracy: part.item.source) }
+                                    }
                                 }
+                                Spacer()
+                                Text(MetricText.value(.kcal, part.item.kcal)).font(.subheadline.monospacedDigit())
                             }
-                            Spacer()
-                            Text(MetricText.value(.kcal, part.item.kcal)).font(.subheadline.monospacedDigit())
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                     }
+                    .onDelete { offsets in
+                        var items = current.items
+                        items.remove(atOffsets: offsets)
+                        edited[current.id] = items
+                    }
+                    HStack {
+                        Text(L("nutriplan.diary.totals")).font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Text(MetricText.value(.kcal, current.kcal)).font(.subheadline.weight(.semibold).monospacedDigit())
+                    }
+                } header: {
+                    Text(L("nutriplan.diary.components"))
+                } footer: {
+                    Text(L("nutriplan.diary.reviewEditHint"))
                 }
             }
             if !draft.estimate.questions.isEmpty {
@@ -272,7 +305,25 @@ struct EstimateReviewView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(L("nutriplan.diary.review"))
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: draft) { _, _ in selected = 0 }
+        .onChange(of: draft) { _, _ in
+            selected = 0
+            edited = [:]
+        }
+        .sheet(item: $editing) { target in
+            if let variant = variants.first(where: { $0.id == target.variant }), target.index < variant.items.count {
+                NavigationStack {
+                    PortionEditor(part: variant.items[target.index]) { grams in
+                        if let grams {
+                            var items = variant.items
+                            items[target.index] = items[target.index].withGrams(grams)
+                            edited[variant.id] = items
+                        }
+                        editing = nil
+                    }
+                }
+                .presentationDetents([.medium, .large])
+            }
+        }
     }
 
     private func rangeText(_ range: ClosedRange<Double>) -> String {
@@ -298,6 +349,57 @@ struct EstimateReviewView: View {
         if draft.fromCache { return L("nutriplan.diary.sourceCache", model.title) }
         return L("nutriplan.diary.sourceModel", model.title, String(format: "%.4f", draft.costUSD))
     }
+}
+
+/// One component's portion on the review screen: weight by hand, quick fractions, live nutrients.
+struct PortionEditor: View {
+    var part: FoodEstimate.Item
+    var onDone: (Double?) -> Void
+    @State private var grams: Double = 0
+
+    var body: some View {
+        let unit = part.item.drink ? L("nutriplan.unit.ml") : L("nutriplan.unit.g")
+        let scaled = part.withGrams(grams).item
+        Form {
+            Section {
+                HStack {
+                    TextField("0", value: $grams, format: .number.precision(.fractionLength(0...1)))
+                        .keyboardType(.decimalPad)
+                        .font(.title3.monospacedDigit())
+                    Text(unit).foregroundStyle(.secondary)
+                }
+                Stepper(L("nutriplan.diary.portionStep", Format.number(step), unit), value: $grams, in: 0...5000, step: step)
+                    .font(.subheadline)
+            } header: {
+                Text(part.item.name)
+            }
+            Section(L("nutriplan.diary.portionQuick")) {
+                HStack(spacing: 8) {
+                    ForEach([0.25, 0.5, 0.75, 1.5], id: \.self) { factor in
+                        Button("×\(Format.number(factor, maxFractionDigits: 2))") { grams = (part.item.grams * factor).rounded() }
+                            .buttonStyle(.bordered)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+            Section(L("nutriplan.diary.totals")) {
+                ForEach([Nutrient.kcal, .protein, .fat, .carbs, .sugars], id: \.self) { nutrient in
+                    InfoRow(title: L("nutriplan.nutrient.\(nutrient.rawValue)"), value: NutrientText.value(nutrient, scaled.nutrients[nutrient]),
+                            dimmed: scaled.nutrients[nutrient] == nil)
+                }
+            }
+        }
+        .navigationTitle(L("nutriplan.diary.portionTitle"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button(L("nutriplan.common.cancel")) { onDone(nil) } }
+            ToolbarItem(placement: .confirmationAction) { Button(L("nutriplan.common.done")) { onDone(grams) }.disabled(grams <= 0) }
+        }
+        .onAppear { grams = part.item.grams.rounded() }
+    }
+
+    /// Steps that fit the portion: 5 g for sauces, 10 g for most food, 50 for big drinks.
+    private var step: Double { part.item.grams < 50 ? 5 : part.item.grams < 400 ? 10 : 50 }
 }
 
 /// Editing a record (new or saved): title, meal, time, note, items with weights, totals.

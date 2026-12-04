@@ -250,6 +250,20 @@ struct FoodAITests {
         #expect(text.variants.first?.items.contains { $0.item.drink && ($0.item.per100[.caffeine] ?? 0) > 0 } == true)
     }
 
+    @Test func reviewEditsScaleAnItem() throws {
+        var pastry = DiaryItem(name: "Трубочки", grams: 200, source: .text)
+        pastry.per100[.kcal] = 240
+        let part = FoodEstimate.Item(item: pastry, gramsMin: 160, gramsMax: 240)
+        let smaller = part.withGrams(100)
+        #expect(smaller.item.grams == 100 && smaller.item.kcal == 240)
+        #expect(smaller.gramsMin == 100 && smaller.gramsMax == 100)
+        #expect(part.withGrams(-5).item.grams == 0)
+        var variant = FoodEstimate.Variant(id: 0, title: "x", probability: 1, items: [part, smaller])
+        #expect(variant.kcal == 720)
+        variant.items.remove(at: 0)
+        #expect(variant.kcal == 240)
+    }
+
     @Test func normalizesAndRejectsBadAnswers() throws {
         let answer = """
         Here you go: {"variants": [
