@@ -96,7 +96,7 @@ public struct FoodEstimate: Hashable, Sendable {
 /// lives in the app target; tests check only requests and parsing (no real API calls in development).
 public enum FoodAI {
     /// Changes the cache key when the prompt or the schema change.
-    public static let promptVersion = "food-2"
+    public static let promptVersion = "food-3"
     /// The first, cheap pass; the main model (Settings) refines uncertain answers.
     public static let fastModel = ClaudeModel.haiku55
     public static let escalationThreshold = 0.45
