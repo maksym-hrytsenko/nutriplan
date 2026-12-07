@@ -1,40 +1,47 @@
 <p align="center"><img src="branding/logo.png" width="560" alt="NutriPlan"></p>
 
-iPhone-застосунок для планування домашнього харчування й покупок у Tesco (Чехія): облік того, що ви реально їсте й п'єте, зі спідометрами нутрієнтів і індексом якості дня; каталог товарів, які ви справді купуєте; рецепти, прив'язані до товарів; тижневий план страв; консолідований список покупок, округлений до цілих пачок, з ціною й відмітками «куплено»; оцінка раціону замовлень за власною системою (Q/S/R/F).
+# NutriPlan
 
-Працює окремим застосунком і модулем хабу [Pocket](https://github.com/maksym-hrytsenko/pocket). Раніше був Telegram-ботом (тег `bot-v1`).
+iOS app for home nutrition and grocery shopping at Tesco in Czechia: food diary, recipes, weekly meal plan and a shopping list rounded to whole packs, with prices. Runs on its own or as a module of the [Pocket](https://github.com/maksym-hrytsenko/pocket) hub.
 
-## Можливості
+[Українська версія](README.uk.md)
 
-- **Харчування**: запис їжі за фото (ШІ), описом чи диктуванням, штрихкодом, з бази продуктів, порцією рецепта, з недавніх; вода й напої; спідометри енергії, білків, жирів, цукру, клітковини, солі, рідини, мікроелементів, переробленості; індекс якості дня й тижня, поради, динаміка. Норми за профілем (EFSA, ВООЗ). Довідкова оцінка, не медична порада.
-- **Тиждень**: страви й кількість приготувань, живий список покупок, підтвердження → замовлення з відмітками.
-- **Рецепти**: з фото чи скріншота (Claude або розпізнавання на пристрої) чи вручну; прив'язка інгредієнтів до товарів; мітки, фільтри, пошук.
-- **Товари**: каталог Tesco з пачками, цінами й КБЖВ; імпорт/експорт CSV; «Відкрити в Tesco».
-- **Історія**: минулі замовлення зі знімком цін, «Повторити покупку» за поточними цінами.
-- **Оцінка замовлень** (у «Харчуванні»): оцінка сукупного раціону обраних замовлень (Claude API або через застосунок Claude).
-- Мови uk/ru/en, системна тема, локальні дані, щоденні резервні копії, нагадування спланувати тиждень.
+## Features
 
-Детально: [харчування й норми](docs/NUTRITION.md) · [функції й відповідність боту](docs/FEATURES.md) · [архітектура](docs/ARCHITECTURE.md) · [схема даних](docs/DATA_MODEL.md) · [roadmap](docs/ROADMAP.md) · [відкриті питання](docs/OPEN_QUESTIONS.md) · [специфікація бота](docs/BOT_SPEC.md) · [правила розробки](CLAUDE.md).
+- **Food diary:** log a meal by photo, text, dictation, barcode, product or recipe portion. Gauges show energy, nutrients and fluids against EFSA and WHO norms.
+- **Weekly plan:** choose meals and get one combined shopping list.
+- **Recipes:** import from a photo or screenshot, or enter by hand; ingredients link to real products.
+- **Products and orders:** catalog with pack sizes, prices and nutrition, CSV import and export, order history with repeat purchase.
 
-## Збирання
+All nutrition figures are estimates, not medical advice.
 
-Потрібні Xcode 26, [XcodeGen](https://github.com/yonaskolb/XcodeGen) і `pocket-kit` поруч із репозиторієм (`../pocket-kit`).
+## How AI is used
+
+| Feature | Integration |
+|---|---|
+| Meal from a photo or text | Claude returns JSON that follows a schema: up to three variants with probabilities, weight ranges and nutrients per 100 g |
+| Model choice | Claude Haiku answers first; an uncertain result can go to a stronger model |
+| Recipe import | Claude, or on-device text recognition |
+| Order review | Claude assesses the overall diet across selected orders |
+
+- **Cost:** photos are resized, answers are cached on the device, and spending has a daily limit.
+- **Privacy:** a meal estimate sends only the photo and the text, never the health profile.
+- **Testing:** requests and parsing are tested without real API calls; a mock AI mode runs in the simulator.
+
+## Tech stack
+
+Swift, SwiftUI, Claude API (vision, structured outputs), XcodeGen.
+
+## Run it
+
+Requires Xcode 26, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and [`pocket-kit`](https://github.com/maksym-hrytsenko/pocket-kit) in `../pocket-kit`.
 
 ```bash
-make test                               # тести на симуляторі
-make app ARGS="-nutriplanSeedDemo YES"  # окремий застосунок у симуляторі з демо-даними
-make device                             # окремий застосунок на iPhone
-make strings                            # тексти з tools/strings.py
-make icon                               # іконка й лого з branding/*.svg
+make test                               # tests on the simulator
+make app ARGS="-nutriplanSeedDemo YES"  # standalone app with demo data
+make device                             # standalone app on an iPhone
 ```
 
-У хабі: запис `nutriplan` в `apps.json` Pocket, далі `make local` (робоча копія) або `make weekly` (GitHub).
+For AI features, put `ANTHROPIC_API_KEY=…` in `.env` (git-ignored) and run `make key`. The key is embedded in the build, so use such builds only on your own device.
 
-Налагоджувальні аргументи (DEBUG): `-nutriplanSeedDemo YES`, `-nutriplanLanguage uk|ru|en`, `-nutriplanRoute order/2` (маршрути — в [ARCHITECTURE.md](docs/ARCHITECTURE.md)), `-nutriplanOpenFile Documents/<файл>` (відкрити файл з домашньої теки застосунку, як через AirDrop), `-nutriplanMockAI YES` (тестовий ШІ без запитів), `-nutriplanEstimate "<опис>"` (відкрити «Додати їжу» з оцінкою опису).
-
-## Перші кроки
-
-1. «Товари» → «+»: додайте товари вручну, імпортуйте CSV (формат — `examples/products_template.csv`, приклад — `examples/products_seed.csv`) або «Налаштування → Завантажити приклад».
-2. «Рецепти» → «+»: фото рецепта або вручну. Або надішліть рецепти Claude: він підготує файл оновлення, а товари й ціни додасть після покупки з фото замовлення Tesco ([як це працює](docs/FEATURES.md)).
-3. Ключ Claude API — рядок `ANTHROPIC_API_KEY=…` у `.env` у корені репозиторію (не комітиться), потім `make key`: ключ вбудовується в застосунок, поля в налаштуваннях немає. Для хабу Pocket додайте `nutriplan` у `apps.local.json` (`{"local": ["nutriplan"]}`), щоб він збирав модуль із робочої копії.
-4. «Налаштування → Харчування й норми»: профіль (стать, рік, зріст, вага, активність, ціль) для норм; режим ШІ для фото їжі й денний ліміт.
+Documentation (in Ukrainian): [nutrition and norms](docs/NUTRITION.md), [features](docs/FEATURES.md), [architecture](docs/ARCHITECTURE.md), [data model](docs/DATA_MODEL.md).
