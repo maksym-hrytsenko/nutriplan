@@ -213,6 +213,11 @@ struct WaterSection: View {
                     }
                 }
                 ProgressView(value: min(1, drunk / max(goal, 1))).tint(.blue)
+                if totals.otherAppsFluid > 0 {
+                    Text(L("nutriplan.diary.waterOtherApps", MetricText.value(.fluid, totals.otherAppsFluid)))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
                 HStack(spacing: 6) {
                     if let water = FoodBase.food("water") {
                         ForEach(diary.drinkSizes, id: \.self) { ml in

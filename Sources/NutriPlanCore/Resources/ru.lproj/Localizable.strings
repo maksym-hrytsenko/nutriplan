@@ -350,6 +350,7 @@
 "nutriplan.diary.orderRating" = "Оценка рациона заказов (Q/S/R/F)";
 "nutriplan.diary.ofKcal" = "из %@ ккал";
 "nutriplan.diary.water" = "Напитки: %@ из %@";
+"nutriplan.diary.waterOtherApps" = "Из них %@ — вода, отмеченная в других приложениях Pocket (Tally)";
 "nutriplan.diary.caffeine" = "кофеин %@ мг";
 "nutriplan.diary.otherDrink" = "Другой напиток";
 "nutriplan.diary.drinkAdded" = "%@: +%@ мл";

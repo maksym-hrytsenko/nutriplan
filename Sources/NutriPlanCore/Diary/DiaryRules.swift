@@ -12,6 +12,8 @@ public struct DayTotals: Hashable, Sendable {
     public var fruitVegGrams = 0.0
     /// Energy by NOVA group (key 0: unknown).
     public var kcalByNova: [Int: Double] = [:]
+    /// Water (ml) logged that day in other apps of the hub (Tally's water habit), counted in `.fluid`.
+    public var otherAppsFluid = 0.0
 
     public init(day: Date) {
         self.day = day
@@ -23,6 +25,8 @@ public struct DayTotals: Hashable, Sendable {
         case .fruitVeg: return foodEntryCount > 0 ? fruitVegGrams : nil
         case .ultraProcessed: return novaShare { $0 == 4 }
         case .wholeFood: return novaShare { $0 == 1 }
+        case .fluid where otherAppsFluid > 0:
+            return (nutrients[.fluid] ?? 0) + otherAppsFluid
         case .fluid, .caffeine, .alcohol:
             // Known to be zero when the day has entries but nothing contains them.
             guard entryCount > 0, let nutrient = metric.nutrient else { return nil }
@@ -93,8 +97,11 @@ public struct Suggestion: Hashable, Sendable, Identifiable {
 
 /// Diary calculations. Screens only display these results (CLAUDE.md: rules live in Core).
 public enum DiaryRules {
-    public static func totals(of entries: [DiaryEntry], day: Date) -> DayTotals {
+    /// Sums of the day's records; `otherAppsFluid` is water logged in other apps of the hub,
+    /// added to the day's drinks (and only to them).
+    public static func totals(of entries: [DiaryEntry], day: Date, otherAppsFluid: Double = 0) -> DayTotals {
         var totals = DayTotals(day: day)
+        totals.otherAppsFluid = max(otherAppsFluid, 0)
         let tracked = Nutrient.allCases.filter { $0 != .fluid && $0 != .caffeine && $0 != .alcohol }
         for entry in entries {
             totals.entryCount += 1

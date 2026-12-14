@@ -350,6 +350,7 @@
 "nutriplan.diary.orderRating" = "Rating of ordered food (Q/S/R/F)";
 "nutriplan.diary.ofKcal" = "of %@ kcal";
 "nutriplan.diary.water" = "Drinks: %@ of %@";
+"nutriplan.diary.waterOtherApps" = "Including %@ of water logged in other Pocket apps (Tally)";
 "nutriplan.diary.caffeine" = "caffeine %@ mg";
 "nutriplan.diary.otherDrink" = "Other drink";
 "nutriplan.diary.drinkAdded" = "%@: +%@ ml";

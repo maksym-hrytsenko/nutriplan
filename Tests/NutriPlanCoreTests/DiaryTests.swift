@@ -109,6 +109,17 @@ struct DiaryRulesTests {
         #expect(gauges.first { $0.metric == .salt }?.zone == .normal)
     }
 
+    @Test func waterFromOtherAppsAddsToDrinksOnly() {
+        let water = FoodBase.food("water")!.item(grams: 500)
+        let drink = DiaryEntry(eatenAt: Date(), meal: .drinks, title: "water", items: [water])
+        let own = DiaryRules.totals(of: [drink], day: Date())
+        let shared = DiaryRules.totals(of: [drink], day: Date(), otherAppsFluid: 750)
+        #expect(abs((shared.value(.fluid) ?? 0) - (own.value(.fluid) ?? 0) - 750) < 0.001)
+        #expect(shared.value(.kcal) == own.value(.kcal))
+        #expect(DiaryRules.totals(of: [], day: Date(), otherAppsFluid: 300).value(.fluid) == 300)
+        #expect(DiaryRules.totals(of: [], day: Date()).value(.fluid) == nil)
+    }
+
     @Test func zonesAndHints() {
         let salty = DiaryItem(name: "chips", grams: 300, per100: Nutrients([.kcal: 536, .salt: 2, .addedSugars: 0, .fiber: 4]), nova: 4)
         let totals = DiaryRules.totals(of: [entry([salty])], day: Date())

@@ -497,6 +497,7 @@ S: dict[str, tuple[str, str, str]] = {
     "nutriplan.diary.orderRating": ("Оцінка раціону замовлень (Q/S/R/F)", "Оценка рациона заказов (Q/S/R/F)", "Rating of ordered food (Q/S/R/F)"),
     "nutriplan.diary.ofKcal": ("з %@ ккал", "из %@ ккал", "of %@ kcal"),
     "nutriplan.diary.water": ("Напої: %@ з %@", "Напитки: %@ из %@", "Drinks: %@ of %@"),
+    "nutriplan.diary.waterOtherApps": ("З них %@ — вода, відмічена в інших застосунках Pocket (Tally)", "Из них %@ — вода, отмеченная в других приложениях Pocket (Tally)", "Including %@ of water logged in other Pocket apps (Tally)"),
     "nutriplan.diary.caffeine": ("кофеїн %@ мг", "кофеин %@ мг", "caffeine %@ mg"),
     "nutriplan.diary.otherDrink": ("Інший напій", "Другой напиток", "Other drink"),
     "nutriplan.diary.drinkAdded": ("%@: +%@ мл", "%@: +%@ мл", "%@: +%@ ml"),

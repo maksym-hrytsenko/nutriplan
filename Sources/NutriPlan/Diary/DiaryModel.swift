@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import PocketKit
 import NutriPlanCore
 import NutriPlanStorage
 
@@ -51,6 +52,8 @@ final class DiaryModel {
     /// The day on screen (start of day).
     var day: Date = Calendar.current.startOfDay(for: Date())
     private(set) var entries: [DiaryEntry] = []
+    /// Water (ml) logged on `day` in other apps of the hub (Tally), shared via `context.measures`.
+    private(set) var otherAppsFluid = 0.0
     private(set) var revision = 0
     var estimation: EstimationState?
     /// The "add food" sheet (also opened by the route `diary/add`).
@@ -67,6 +70,42 @@ final class DiaryModel {
         loadProfile()
         reload()
         reloadUserFoods()
+        publishWater(daysBack: 13)
+        app.context.measures.onOthersChange { [weak self] measure in
+            guard measure == .waterML, let self else { return }
+            self.otherAppsFluid = self.othersFluid(on: self.day)
+            self.revision += 1
+            Task { await self.updateWaterReminder() }
+        }
+    }
+
+    // MARK: Water shared with other apps
+
+    private var measures: ModuleMeasures? { app?.context.measures }
+
+    func othersFluid(on day: Date) -> Double {
+        measures?.others(.waterML, day: SharedMeasure.dayKey(day)) ?? 0
+    }
+
+    /// Publishes this app's own drinks of `day` (without the other apps' water) for the hub.
+    private func publishWater(on day: Date, entries: [DiaryEntry]) {
+        let own = DiaryRules.totals(of: entries, day: day).nutrients[.fluid] ?? 0
+        measures?.setOwn(own, for: .waterML, day: SharedMeasure.dayKey(day))
+    }
+
+    /// Re-publishes the last days, e.g. on the first launch with the shared water.
+    func publishWater(daysBack: Int) {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        guard let start = calendar.date(byAdding: .day, value: -daysBack, to: today),
+              let list = try? store?.diaryEntries(from: start, to: today) else { return }
+        let byDay = Dictionary(grouping: list) { calendar.startOfDay(for: $0.eatenAt) }
+        var current = start
+        while current <= today {
+            publishWater(on: current, entries: byDay[current] ?? [])
+            guard let next = calendar.date(byAdding: .day, value: 1, to: current) else { break }
+            current = next
+        }
     }
 
     // MARK: The user's own foods
@@ -92,7 +131,13 @@ final class DiaryModel {
     // MARK: Loading
 
     func reload() {
-        entries = (try? store?.diaryEntries(from: day, to: day)) ?? []
+        if let list = try? store?.diaryEntries(from: day, to: day) {
+            entries = list
+            publishWater(on: day, entries: list)
+        } else {
+            entries = []
+        }
+        otherAppsFluid = othersFluid(on: day)
         revision += 1
     }
 
@@ -117,14 +162,14 @@ final class DiaryModel {
         var current = calendar.startOfDay(for: start)
         let last = calendar.startOfDay(for: end)
         while current <= last {
-            result.append(DiaryRules.totals(of: byDay[current] ?? [], day: current))
+            result.append(DiaryRules.totals(of: byDay[current] ?? [], day: current, otherAppsFluid: othersFluid(on: current)))
             guard let next = calendar.date(byAdding: .day, value: 1, to: current) else { break }
             current = next
         }
         return result
     }
 
-    var dayTotals: DayTotals { DiaryRules.totals(of: entries, day: day) }
+    var dayTotals: DayTotals { DiaryRules.totals(of: entries, day: day, otherAppsFluid: otherAppsFluid) }
     var targets: [Metric: Target] { Targets.all(profile, on: day) }
     var gauges: [MetricGauge] { DiaryRules.gauges(dayTotals, targets: targets) }
     var index: QualityIndex { DiaryRules.qualityIndex(dayTotals, targets: targets, dayIsOver: dayIsOver) }
@@ -500,7 +545,8 @@ final class DiaryModel {
         let calendar = Calendar.current
         let now = Date()
         let today = calendar.startOfDay(for: now)
-        let drunk = DiaryRules.totals(of: (try? store?.diaryEntries(from: today, to: today)) ?? [], day: today).value(.fluid) ?? 0
+        let drunk = DiaryRules.totals(of: (try? store?.diaryEntries(from: today, to: today)) ?? [], day: today,
+                                      otherAppsFluid: othersFluid(on: today)).value(.fluid) ?? 0
         let target = Targets.fluid(profile)
         for hour in [11, 14, 17, 20] {
             guard let slot = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: now), slot > now else { continue }
